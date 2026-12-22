@@ -273,13 +273,16 @@ def create_main_layout():
                                            htmlFor="dropdown-fav-lists",
                                            style={'color': '#e2ffe7', 'fontWeight': '500', 'fontSize': '1.1rem'})
                             ], className="d-flex align-items-center mb-2"),
-                            dcc.Dropdown(
+                            dbc.Select(
                                 id="dropdown-fav-lists",
                                 placeholder="Choose an existing list...",
-                                className="custom-dropdown",
+                                options=[],
+                                class_name="custom-select-accessible",
                                 style={
-                                    'backgroundColor': 'transparent',
-                                    'border': 'none'
+                                    'backgroundColor': '#1e2126',
+                                    'color': '#FFFFFF',
+                                    'border': '1px solid #00FF88',
+                                    'height': '40px'
                                 }
                             )
                         ], className="mb-4"),
@@ -386,7 +389,7 @@ def create_input_section():
                     dbc.Label("Time Period:",
                               html_for="period-dropdown",
                               style={'fontWeight': 'bold', 'color': '#DDDDDD', 'marginBottom': '5px'}),
-                    dcc.Dropdown(
+                    dbc.Select(
                         id="period-dropdown",
                         options=[
                             {'label': '1 Month', 'value': '1mo'},
@@ -399,9 +402,9 @@ def create_input_section():
                         ],
                         value='1y',
                         style={
-                            'backgroundColor': 'white',
-                            'color': '#1f2937',
-                            'border': '1px solid #444',
+                            'backgroundColor': '#1e2126',
+                            'color': '#FFFFFF',
+                            'border': '1px solid #4b5563',
                             'height': '40px'
                         }
                     )
@@ -558,9 +561,9 @@ def create_summary_layout(company_info_dict, data, period, symbol, financial_dat
         dbc.CardHeader([
             dbc.Row([
                 dbc.Col([
-                    html.H6([
+                    html.H2([
                         "📈", " ", "Price Movement Chart"
-                    ], className="mb-0", style={'color': 'white'}),
+                    ], className="h6 mb-0", style={'color': 'white'}),
                     html.Small(f"Priority: High | Period: {period}",
                                style={'color': '#00FF88'})
                 ], xs=12, md=8),
@@ -618,9 +621,9 @@ def create_summary_layout(company_info_dict, data, period, symbol, financial_dat
         dbc.CardHeader([
             dbc.Row([
                 dbc.Col([
-                    html.H6([
+                    html.H2([
                         "💎", " ", "Enhanced Intrinsic Value Analysis"
-                    ], className="mb-0", style={'color': 'white'}),
+                    ], className="h6 mb-0", style={'color': 'white'}),
                     html.Small("Priority: Medium | DCF + Relative Valuation",
                              style={'color': '#FFB84D'})
                 ], xs=12, md=8),
@@ -749,7 +752,7 @@ def create_overall_trend_indicator(financial_data):
     try:
         revenues = financial_data.get('revenue', [])
         if len(revenues) < 3:
-            return html.Div("Insufficient data", style={'textAlign': 'center', 'color': '#888'})
+            return html.Div("Insufficient data", style={'textAlign': 'center', 'color': '#c9d1d9'})
 
         # Create mini trend chart
         years = financial_data.get('years', list(range(len(revenues))))
@@ -800,7 +803,7 @@ def create_overall_trend_indicator(financial_data):
         )
 
     except Exception as e:
-        return html.Div(f"Trend data unavailable", style={'textAlign': 'center', 'color': '#888'})
+        return html.Div(f"Trend data unavailable", style={'textAlign': 'center', 'color': '#c9d1d9'})
 
 
 

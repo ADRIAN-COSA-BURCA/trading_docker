@@ -30,3 +30,7 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 - **Changed:** Converted `Dockerfile` to a 2-stage build (no `build-essential` in runtime image) running as non-root `appuser` with `ENV NUMBA_CACHE_DIR=/tmp/numba_cache`, `HEALTHCHECK`, and Gunicorn `--threads 4`. Removed obsolete `version` key from `docker-compose.yml` and added `init: true`, `mem_limit: 2g`, and `cpus: "2.0"`. Added `.env.example` and `tests/test_security.py`.
 - **Findings addressed:** Section 5.8 (obsolete compose version), Section 5.11 (Docker hardening), Task 5 security tests.
 - **Note:** `bandit` and `pip-audit` are declared in `requirements-dev.txt` and wired into CI (Task 8); not installed locally in sandbox.
+
+## Task 6 — Deep WAVE Accessibility & Interface Quality
+- **Changed:** Replaced `dcc.Dropdown` with native `dbc.Select` for `period-dropdown` and `dropdown-fav-lists` in `ui_layouts.py` (fixes WAVE missing form label errors). Fixed heading hierarchy skips (`H6` -> `H2` styled `.h6`, nested `H2` in KPI cards -> `html.Div`). Raised low-contrast greys (`#888`, `#666`, `#AAAAAA`) to `#c9d1d9`/`#d1d5db`. Added `assets/a11y.js` for keyboard `Enter`/`Space` activation on clickable cards. Added *"Illustrative estimate only — not financial advice."* notice on Intrinsic Value Analysis. Saved static summary to `results/accessibility/summary.md`.
+- **Finding addressed:** WAVE evaluation errors & WCAG 2.2 AA contrast/labels/keyboard navigation.

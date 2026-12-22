@@ -215,7 +215,7 @@ def create_intrinsic_value_card(symbol, info):
             # DCF Value Card
             html.Div([
                 html.Div([
-                    html.H6("DCF VALUE", style={
+                    html.Div("DCF VALUE", style={
                         'color': '#FFFFFF',
                         'fontSize': '0.9rem',
                         'fontWeight': 'bold',
@@ -223,7 +223,7 @@ def create_intrinsic_value_card(symbol, info):
                         'textAlign': 'center',
                         'letterSpacing': '1px'
                     }),
-                    html.H2(f"{currency_symbol}{dcf:,.2f}" if dcf else "N/A", style={
+                    html.Div(f"{currency_symbol}{dcf:,.2f}" if dcf else "N/A", style={
                         'color': scenario_color,
                         'fontSize': '2.2rem',
                         'fontWeight': '900',
@@ -249,7 +249,7 @@ def create_intrinsic_value_card(symbol, info):
             # Relative Value Card
             html.Div([
                 html.Div([
-                    html.H6("RELATIVE VALUE", style={
+                    html.Div("RELATIVE VALUE", style={
                         'color': '#FFFFFF',
                         'fontSize': '0.9rem',
                         'fontWeight': 'bold',
@@ -257,7 +257,7 @@ def create_intrinsic_value_card(symbol, info):
                         'textAlign': 'center',
                         'letterSpacing': '1px'
                     }),
-                    html.H2(f"{currency_symbol}{rel:,.2f}" if rel else "N/A", style={
+                    html.Div(f"{currency_symbol}{rel:,.2f}" if rel else "N/A", style={
                         'color': scenario_color,
                         'fontSize': '2.2rem',
                         'fontWeight': '900',
@@ -411,7 +411,11 @@ def create_intrinsic_value_card(symbol, info):
                             'margin': '0',
                             'textShadow': '0 0 25px #00FF8860',
                             'display': 'inline-block'
-                        })
+                        }),
+                        html.P(
+                            "Illustrative estimate only — not financial advice.",
+                            style={'color': '#e2e8f0', 'fontSize': '0.95rem', 'margin': '6px 0 0 14px'}
+                        )
                     ], style={
                         'display': 'flex',
                         'alignItems': 'center',
@@ -925,17 +929,17 @@ def create_financial_card(metric_name, metric_key, financial_data, card_id, peri
             # Growth indicators
             html.Div([
                 html.Div([
-                    html.Span("3Y", style={'fontSize': '0.9rem', 'color': '#888'}),
+                    html.Span("3Y", style={'fontSize': '0.9rem', 'color': '#c9d1d9'}),
                     html.Span(metric_growth['3Y'],
                               style={'fontSize': '0.9rem', 'fontWeight': 'bold', 'marginLeft': '5px'})
                 ], style={'textAlign': 'center', 'flex': '1'}),
                 html.Div([
-                    html.Span("5Y", style={'fontSize': '0.9rem', 'color': '#888'}),
+                    html.Span("5Y", style={'fontSize': '0.9rem', 'color': '#c9d1d9'}),
                     html.Span(metric_growth['5Y'],
                               style={'fontSize': '0.9rem', 'fontWeight': 'bold', 'marginLeft': '5px'})
                 ], style={'textAlign': 'center', 'flex': '1'}),
                 html.Div([
-                    html.Span("10Y", style={'fontSize': '0.9rem', 'color': '#888'}),
+                    html.Span("10Y", style={'fontSize': '0.9rem', 'color': '#c9d1d9'}),
                     html.Span(metric_growth['10Y'],
                               style={'fontSize': '0.9rem', 'fontWeight': 'bold', 'marginLeft': '5px'})
                 ], style={'textAlign': 'center', 'flex': '1'})
@@ -1440,7 +1444,7 @@ def create_enhanced_financial_health_indicator(financial_data, symbol):
             html.Div([
                 html.Span(f"Risk Level: {risk_level}", style={'fontSize': '1.01rem', 'color': risk_color}),
             ], style={'marginBottom': '3px'}),
-            html.Div(risk_factors_list, style={'fontSize': '0.91rem', 'color': '#AAAAAA'})
+            html.Div(risk_factors_list, style={'fontSize': '0.91rem', 'color': '#d1d5db'})
         ], style={**mincard_style, 'border': f'2px solid {risk_color}A0'})
 
         # Compose first (top-left) card: 2 side-by-side minicards, revenue trend below
@@ -1923,7 +1927,7 @@ def create_enhanced_trend_indicator(financial_data, details):
             return html.Div([
                 html.Div([
                     html.I(className="fas fa-chart-line",
-                           style={'fontSize': '2rem', 'color': '#666', 'marginBottom': '10px'}),
+                           style={'fontSize': '2rem', 'color': '#c9d1d9', 'marginBottom': '10px'}),
                     html.P("Insufficient data for trend analysis",
                            style={'color': '#888', 'fontSize': '0.9rem', 'textAlign': 'center'}),
                     html.P(f"Available: {len(revenues)} revenue points, {len(years)} years",
@@ -1957,7 +1961,7 @@ def create_enhanced_trend_indicator(financial_data, details):
             return html.Div([
                 html.Div([
                     html.I(className="fas fa-chart-line",
-                           style={'fontSize': '2rem', 'color': '#666', 'marginBottom': '10px'}),
+                           style={'fontSize': '2rem', 'color': '#c9d1d9', 'marginBottom': '10px'}),
                     html.P("Insufficient clean data for trend analysis",
                            style={'color': '#888', 'fontSize': '0.9rem', 'textAlign': 'center'}),
                 ], style={'textAlign': 'center', 'padding': '20px'})

@@ -117,9 +117,9 @@ def render_financials_tab(stored_data, symbol, info=None):
             dbc.CardHeader([
                 dbc.Row([
                     dbc.Col([
-                        html.H6([
+                        html.H2([
                             "🏥", " ", "Financial Health Analysis"
-                        ], className="mb-0", style={'color': 'white'}),
+                        ], className="h6 mb-0", style={'color': 'white'}),
                     ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
@@ -215,7 +215,7 @@ def render_summary_tab(company_info_dict, data, period, symbol):
         )
 
         ai_insights_card = dbc.Card([
-            dbc.CardHeader(html.H6("🤖 AI Insights", style={'color': 'white'})),
+            dbc.CardHeader(html.H2("🤖 AI Insights", className="h6 mb-0", style={'color': 'white'})),
             dbc.CardBody(dbc.Spinner(html.Div(id="ai-insights-content", **{"aria-live": "polite"}))),
             dcc.Interval(id="ai-insights-trigger", interval=600, n_intervals=0, max_intervals=1)
         ], id="ai-insights-card", className="mb-4",
@@ -918,7 +918,7 @@ def render_correlation_tab(stored_data, symbol):
                     dbc.Col([
                         html.H4("📑 Key Interpretations", className="mb-0", style={'color': 'white'}),
                         html.Small("Includes Market Relationship, Fear Sensitivity, Macro Influence, etc.",
-                                   style={'color': '#AAAAAA'})
+                                   style={'color': '#c9d1d9'})
                     ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
