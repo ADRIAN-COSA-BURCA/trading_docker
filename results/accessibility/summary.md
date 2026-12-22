@@ -8,6 +8,12 @@
 - **Accessible Buttons (DBC 2.0.4 compatible):** All 24 icon-only `dbc.Button` controls use Bootstrap `.visually-hidden` text labels + `aria-hidden="true"` on decorative emojis + `title` tooltips.
 - **Document & Landmarks:** `<html lang="en">`, `.skip-link`, `<header>`, `<nav aria-label="...">`, `<main id="main-content">`, `aria-live="polite"` on dynamic content regions.
 
+## Live WAVE Screenshot Findings (2026-12-22 — Before -> Fixed)
+Screenshot on `http://localhost:8080` reported **9 Errors**, **8 Contrast Errors**, and **2 Alerts**:
+- **9 Errors (`9 Broken ARIA reference`):** `dbc.Tabs` generates `aria-controls="react-aria-...-tabpane-null"` pointing to non-existent pane IDs when tab content is rendered externally into `#tab-content`, plus empty `.tab-pane[role="tabpanel"]` elements. Fixed in `assets/a11y.js` via `fixBrokenAria()` (runs on load + `MutationObserver`): redirects dangling `[role="tab"][aria-controls]` to `#tab-content` (or removes if absent), removes `role`/`aria-labelledby` and marks `aria-hidden="true"` on empty `.tab-pane[role="tabpanel"]` placeholders, and strips dangling IDs from `aria-labelledby`/`aria-describedby`.
+- **8 Contrast Errors (`8 Very low contrast`):** The 8 inactive `.nav-tabs .nav-link` buttons inherited Bootstrap light-mode dark text on the dark background. Fixed in `assets/styles.css` with high-contrast dark-theme `.nav-tabs .nav-link` rules (`#e6edf3` on `#161b22`, hover `#ffffff` on `#21262d`, active `#0d1117` on `#88ebbd`).
+- **2 Alerts (`2 Skipped heading level`):** Green KPI stat cards (`ui_components.py` `make_card`) jumped `H1` → `H5`, and modal/tab section headings skipped to `H4`/`H5`/`H6`. Converted `make_card` title to `html.Div` and normalised skipped headings to proper `H2`/`H3` hierarchy with Bootstrap display classes (`.h4`, `.h5`, `.h6`) across `ui_components.py`, `ui_layouts.py`, and `tab_layouts.py`.
+
 ## Verification Status
 - Automated tab-rendering serialization verified (all 7 tabs + modals/tables render cleanly without errors).
-- **Manual host check needed:** Re-run the WAVE browser extension, Lighthouse Accessibility, and W3C CSS Validator on live `http://localhost:8080` after rebuilding with `start.bat` to record final live before/after counts.
+- **Manual host check needed:** Rebuild via `start.bat`, hard-refresh (`Ctrl+Shift+R`) `http://localhost:8080`, and re-run WAVE to confirm 0 Broken ARIA, 0 Nav-Tab Contrast, and 0 Skipped Heading alerts. Also run Lighthouse Accessibility and W3C CSS Validator for final dissertation metrics.

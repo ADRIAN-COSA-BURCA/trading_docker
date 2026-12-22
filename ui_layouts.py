@@ -145,12 +145,13 @@ def create_main_layout():
         # Symbol Help Modal - SIMPLIFIED WITHOUT SEARCH
         dbc.Modal([
             dbc.ModalHeader([
-                html.H4("📚 Stock Symbol Lookup Guide", style={'color': '#00FF88'})
+                html.H2("📚 Stock Symbol Lookup Guide", className="h4", style={'color': '#00FF88'})
             ]),
             dbc.ModalBody([
                 # Popular symbols section (moved to top)
                 html.Div([
-                    html.H5("💡 Popular Stock Symbols",
+                    html.H3("💡 Popular Stock Symbols",
+                            className="h5",
                             style={'color': '#FFD700', 'marginBottom': '20px', 'textAlign': 'center'}),
                     html.Div([
                         dbc.Row([
@@ -186,7 +187,8 @@ def create_main_layout():
 
                 # Tips section (expanded) with FIXED COLORS
                 html.Div([
-                    html.H5("💯 Pro Tips & Guidelines",
+                    html.H3("💯 Pro Tips & Guidelines",
+                            className="h5",
                             style={'color': '#FFD700', 'marginBottom': '20px', 'textAlign': 'center'}),
 
                     dbc.Alert([
@@ -258,7 +260,7 @@ def create_main_layout():
                 dbc.ModalHeader([
                     html.Div([
                         html.I(className="fas fa-star me-2", style={'color': '#00FF88'}),
-                        html.H4("Add Stock to Favorites", className="mb-0",
+                        html.H2("Add Stock to Favorites", className="h4 mb-0",
                                 style={'color': '#00FF88', 'fontWeight': '600'})
                     ], className="d-flex align-items-center")
                 ], style={'background': 'linear-gradient(135deg, #1a1f1e 0%, #0e1117 100%)', 'border': 'none'}),
@@ -819,10 +821,10 @@ def create_health_error_card(details=None):
     return dbc.Card([
         dbc.CardBody([
             html.Div([
-                html.H4([
+                html.H2([
                     html.Span("❌", style={'fontSize': '2rem', 'marginRight': '10px'}),
                     "Financial Health Analysis Unavailable"
-                ], style={'color': '#FF4444', 'textAlign': 'center'}),
+                ], className="h4", style={'color': '#FF4444', 'textAlign': 'center'}),
                 html.P(
                     "Unable to calculate financial health metrics. This may be due to insufficient data or analysis errors.",
                     style={'color': '#CCCCCC', 'textAlign': 'center', 'marginTop': '15px'})

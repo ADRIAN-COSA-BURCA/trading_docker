@@ -245,7 +245,7 @@ def render_summary_tab(company_info_dict, data, period, symbol):
 
     except Exception as e:
         logger.error(f"Error in render_summary_tab: {e}")
-        return html.Div([html.H4("Error loading summary", style={'color': 'red'})])
+        return html.Div([html.H2("Error loading summary", className="h4", style={'color': 'red'})])
 
 
 
@@ -321,9 +321,9 @@ def render_analysis_tab(mtfa_data, summary_data, explanations_data):
                 dbc.CardHeader([
                     dbc.Row([
                         dbc.Col([
-                            html.H6([
+                            html.H2([
                                 table["icon"], " ", table["name"]
-                            ], className="mb-0", style={'color': 'white'}),
+                            ], className="h6 mb-0", style={'color': 'white'}),
                             html.Small(f"Priority: {table['priority'].title()} | {len(table['data'])} rows",
                                        style={'color': priority_color})
                         ], xs=12, md=8),
@@ -365,7 +365,7 @@ def render_analysis_tab(mtfa_data, summary_data, explanations_data):
         result = html.Div([
             dbc.Row([
                 dbc.Col([
-                    html.H4("⏳ Multi-Timeframe Signal Alignment", className="mb-3"),
+                    html.H2("⏳ Multi-Timeframe Signal Alignment", className="h4 mb-3"),
                     dash_table.DataTable(
                         data=mtfa_table,
                         columns=mtfa_columns,
@@ -385,7 +385,7 @@ def render_analysis_tab(mtfa_data, summary_data, explanations_data):
             # LAZY LOADING SECTION: Header with bulk controls
             dbc.Row([
                 dbc.Col([
-                    html.H4("📊 Detailed Analysis Tables", className="mb-3"),
+                    html.H2("📊 Detailed Analysis Tables", className="h4 mb-3"),
                     html.P(
                         "Click to load analysis tables on demand.",
                         style={'color': '#CCCCCC'})
@@ -423,7 +423,7 @@ def render_analysis_tab(mtfa_data, summary_data, explanations_data):
 
     except Exception as e:
         logger.error(f"Error in render_analysis_tab: {e}")
-        return html.Div([html.H4("Error loading analysis", style={'color': 'red'})])
+        return html.Div([html.H2("Error loading analysis", className="h4", style={'color': 'red'})])
 
 
 def render_charts_tab_optimized(data, indicators, rsi_fig):
@@ -459,9 +459,9 @@ def render_charts_tab_optimized(data, indicators, rsi_fig):
             dbc.CardHeader([
                 dbc.Row([
                     dbc.Col([
-                        html.H6([
+                        html.H2([
                             chart["icon"], " ", chart["name"]
-                        ], className="mb-0", style={'color': 'white'}),
+                        ], className="h6 mb-0", style={'color': 'white'}),
                         html.Small(f"Priority: {chart['priority'].title()}",
                                    style={'color': priority_color})
                     ], xs=12, md=8),
@@ -503,7 +503,7 @@ def render_charts_tab_optimized(data, indicators, rsi_fig):
         # Header with bulk controls
         dbc.Row([
             dbc.Col([
-                html.H4("📈 Technical Analysis Charts", className="mb-3"),
+                html.H2("📈 Technical Analysis Charts", className="h4 mb-3"),
                 html.P("Click to load charts on demand. Charts are organized by priority to help manage resources.",
                        style={'color': '#CCCCCC'})
             ], width=8),
@@ -549,7 +549,7 @@ def render_candlestick_tab(candlestick_data):
         return html.Div([
             html.Div([
                 html.I(className="fas fa-search no-data-icon"),
-                html.H4("Enhanced Candlestick Patterns", className="no-data-title"),
+                html.H2("Enhanced Candlestick Patterns", className="h4 no-data-title"),
                 html.P("❌ No high-confidence patterns detected.", className="no-data-message")
             ], className="no-data-container")
         ], className="candlestick-tab-wrapper")
@@ -587,7 +587,7 @@ def render_candlestick_tab(candlestick_data):
             return html.Div([
                 html.Div([
                     html.I(className="fas fa-exclamation-triangle no-data-icon"),
-                    html.H4("Data Processing Error", className="no-data-title"),
+                    html.H2("Data Processing Error", className="h4 no-data-title"),
                     html.P("❌ Unable to process candlestick pattern data.", className="no-data-message")
                 ], className="no-data-container")
             ], className="candlestick-tab-wrapper")
@@ -597,9 +597,9 @@ def render_candlestick_tab(candlestick_data):
             dbc.CardHeader([
                 dbc.Row([
                     dbc.Col([
-                        html.H6([
+                        html.H2([
                             "🕯️", " ", "Candlestick Patterns Table"
-                        ], className="mb-0", style={'color': 'white'}),
+                        ], className="h6 mb-0", style={'color': 'white'}),
                         html.Small(f"Priority: High | {len(validated_data)} patterns detected",
                                    style={'color': '#00FF88'})
                     ], xs=12, md=8),
@@ -641,12 +641,13 @@ def render_candlestick_tab(candlestick_data):
                 html.Div([
                     html.I(className="fas fa-chart-candlestick",
                            style={'marginRight': '10px', 'color': '#10B981'}),
-                    html.H4("Enhanced Candlestick Pattern Detection",
+                    html.H2("Enhanced Candlestick Pattern Detection",
+                            className="h4",
                             style={'display': 'inline', 'color': '#F9FAFB'})
                 ], style={'marginBottom': '15px'}),
 
                 html.Div([
-                    html.H4("🕯️ Candlestick Pattern Analysis", className="mb-3"),
+                    html.H2("🕯️ Candlestick Pattern Analysis", className="h4 mb-3"),
                     html.P(
                         "Click to load the pattern analysis table on demand. This helps manage memory usage when analyzing large datasets.",
                         style={'color': '#CCCCCC'})
@@ -671,7 +672,7 @@ def render_candlestick_tab(candlestick_data):
         logger.error(traceback.format_exc())
 
         return html.Div([
-            html.H4("⚠️ Candlestick Tab Error", style={'color': '#EF4444'}),
+            html.H2("⚠️ Candlestick Tab Error", className="h4", style={'color': '#EF4444'}),
             html.P(f"Error: {str(e)}", style={'color': '#F9FAFB', 'backgroundColor': '#1F2937', 'padding': '10px'})
         ])
 
@@ -690,7 +691,7 @@ def render_news_tab():
         return result
     except Exception as e:
         logger.error(f"Error in render_news_tab: {e}")
-        return html.Div([html.H4("Error loading news", style={'color': 'red'})])
+        return html.Div([html.H2("Error loading news", className="h4", style={'color': 'red'})])
 
 
 def render_correlation_tab(stored_data, symbol):
@@ -720,9 +721,9 @@ def render_correlation_tab(stored_data, symbol):
             dbc.CardHeader([
                 dbc.Row([
                     dbc.Col([
-                        html.H6([
+                        html.H2([
                             chart["icon"], " ", chart["name"]
-                        ], className="mb-0", style={'color': 'white'}),
+                        ], className="h6 mb-0", style={'color': 'white'}),
                         html.Small(f"Priority: {chart['priority'].title()}",
                                    style={'color': priority_color})
                     ], xs=12, md=8),
@@ -843,7 +844,7 @@ def render_correlation_tab(stored_data, symbol):
         # Header with bulk controls
         dbc.Row([
             dbc.Col([
-                html.H4("📊 Correlation Analysis Charts", className="mb-3"),
+                html.H2("📊 Correlation Analysis Charts", className="h4 mb-3"),
                 html.P(
                     "Click to load correlation charts on demand. Charts are organized by priority to help manage resources.",
                     style={'color': '#CCCCCC'})
@@ -870,8 +871,8 @@ def render_correlation_tab(stored_data, symbol):
     ])
 
     result = html.Div([
-        html.H4("📊 Correlation & Multi-Asset Analysis",
-                className="mb-4 text-center", style={'color': '#00FF88'}),
+        html.H2("📊 Correlation & Multi-Asset Analysis",
+                className="h4 mb-4 text-center", style={'color': '#00FF88'}),
 
         # Keep your existing static heatmap and gauge (NOT changed)
         dbc.Row([
@@ -916,7 +917,7 @@ def render_correlation_tab(stored_data, symbol):
             dbc.CardHeader([
                 dbc.Row([
                     dbc.Col([
-                        html.H4("📑 Key Interpretations", className="mb-0", style={'color': 'white'}),
+                        html.H2("📑 Key Interpretations", className="h4 mb-0", style={'color': 'white'}),
                         html.Small("Includes Market Relationship, Fear Sensitivity, Macro Influence, etc.",
                                    style={'color': '#c9d1d9'})
                     ], xs=12, md=8),

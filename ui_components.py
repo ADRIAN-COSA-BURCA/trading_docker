@@ -37,7 +37,7 @@ def make_card(stat):
 
     return dbc.Card([
         dbc.CardBody([
-            html.H5(stat["title"], className="stat-title",
+            html.Div(stat["title"], className="stat-title",
                     style={'color': '#1a1a1a', 'fontWeight': 'bold', 'fontSize': '0.9rem', 'marginBottom': '8px',
                            'textAlign': 'center'}),
             html.Div(stat["value"], className="stat-value",
@@ -197,7 +197,7 @@ def create_intrinsic_value_card(symbol, info):
     if not vals:
         return dbc.Card(
             dbc.CardBody([
-                html.H5("Enhanced Intrinsic Value", className="intrinsic-label"),
+                html.H2("Enhanced Intrinsic Value", className="intrinsic-label h5"),
                 html.Div("Insufficient data for comprehensive valuation analysis.",
                          className="error-message")
             ]), className="intrinsic-value-card"

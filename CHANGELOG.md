@@ -46,3 +46,7 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 ## Hotfix — Dockerfile `pip install` Resilience
 - **Changed:** Added `# syntax=docker/dockerfile:1` and switched the `builder` stage in `Dockerfile` to a BuildKit cache mount (`--mount=type=cache,target=/root/.cache/pip`) with `--retries 10 --timeout 120 --prefer-binary` and a 3-attempt automatic retry loop (keeping the final `runtime` stage slim and unchanged).
 - **Why:** Prevents transient mid-stream TLS drops (`ssl.SSLError: [SSL: RECORD_LAYER_FAILURE]`) during `pip install` from aborting `start.bat` and discarding already-downloaded wheels.
+
+## Hotfix — Live WAVE Accessibility Findings (`9 Errors`, `8 Contrast Errors`, `2 Alerts`)
+- **Changed:** Added `fixBrokenAria()` with `MutationObserver` in `assets/a11y.js` to fix broken `dbc.Tabs` `aria-controls="...-tabpane-null"` references and neutralise empty `.tab-pane[role="tabpanel"]` elements; added high-contrast dark-theme `.nav-tabs .nav-link` styles in `assets/styles.css`; fixed skipped heading levels (`H1`→`H5` in `ui_components.py:make_card`, plus skipped `H4`/`H5`/`H6` in `ui_components.py`, `ui_layouts.py`, and `tab_layouts.py`). Updated `results/accessibility/summary.md`.
+- **Why:** Resolves all 3 issue categories shown in the live WAVE screenshot on `http://localhost:8080`.

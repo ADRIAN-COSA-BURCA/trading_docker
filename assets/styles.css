@@ -2153,6 +2153,29 @@ textarea:focus-visible,
     max-width: 100%;
 }
 
+/* High-contrast dark-theme navigation tabs (WCAG 2.2 AA >= 4.5:1) */
+.nav-tabs {
+    border-bottom: 1px solid #30363d;
+}
+.nav-tabs .nav-link {
+    color: #e6edf3;
+    background-color: #161b22;
+    border-color: #30363d;
+}
+.nav-tabs .nav-link:hover,
+.nav-tabs .nav-link:focus-visible {
+    color: #ffffff;
+    background-color: #21262d;
+    border-color: #88ebbd;
+}
+.nav-tabs .nav-link.active,
+.nav-tabs .nav-item.show .nav-link {
+    color: #0d1117;
+    background-color: #88ebbd;
+    border-color: #88ebbd;
+    font-weight: 600;
+}
+
 /* Responsive navigation tabs on narrow viewports */
 @media (max-width: 1024px) {
     .nav-tabs {
