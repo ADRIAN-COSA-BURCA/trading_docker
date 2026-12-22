@@ -2,7 +2,7 @@
 
 Purpose: a briefing and work plan for an AI coding agent (Antigravity) to improve the application and the evidence behind the dissertation. Read sections 1-3 for context, then follow sections 5-7. Section 9 is a copy-paste prompt.
 
-> **Status (2026-12-22):** Tasks 1–8 plus the tab-rendering and Docker build hotfixes are implemented and pushed to `main` (`5e8255f`..`9cc4983`, **75/75 automated unit tests passing**, Docker verified running via `start.bat` on `http://localhost:8080`). See **Section 10** below for the complete record of what was changed, what improved, evidence files created, and which live host/CI runs remain to capture final dissertation numbers.
+> **Status (2026-12-22):** Tasks 1–8 plus the tab-rendering, Docker build, and live WAVE accessibility hotfixes are implemented and pushed to `main` (`5e8255f`..`44afebb`, **75/75 automated unit tests passing**, Docker verified running via `start.bat` on `http://localhost:8080`, live WAVE verified **0 Errors**, **0 Contrast Errors**, **1 Alert**, **AIM Score: 10/10**). See **Section 10** below for the complete record of what was changed, what improved, evidence files created, and which live host/CI runs remain to capture final dissertation numbers.
 
 ## 0. Ground rules (non-negotiable)
 
@@ -189,7 +189,7 @@ Before coding, verify each code issue in section 5 by reading the relevant file,
 
 ## 10. Implementation Record: What Was Changed, Improved, and Verified
 
-Updated: **2026-12-22** (branch `main`, commits `5e8255f` through `9cc4983`). All changes preserved existing functionality, callback/component IDs, `start.bat`, `stop.bat`, `docker compose up -d` on port `8080`, and `data/trading_data.db`.
+Updated: **2026-12-22** (branch `main`, commits `5e8255f` through `44afebb`). All changes preserved existing functionality, callback/component IDs, `start.bat`, `stop.bat`, `docker compose up -d` on port `8080`, and `data/trading_data.db`.
 
 ### 10.1 Commit History & Traceability
 
@@ -206,6 +206,7 @@ Updated: **2026-12-22** (branch `main`, commits `5e8255f` through `9cc4983`). Al
 | `e2c73a0` | Task 7 — Correctness & clean-up | `correlation_analysis.py`, `data_fetchers.py`, `main_code.py`, `tests/test_correlation.py`, `CHANGELOG.md` |
 | `ca8a5e1` | Task 8 — Continuous integration | `.github/workflows/ci.yml` |
 | `9cc4983` | Hotfix — Docker `pip install` build resilience | `Dockerfile`, `CHANGELOG.md` |
+| `44afebb` | Hotfix — Live WAVE accessibility fixes | `assets/a11y.js`, `assets/styles.css`, `ui_components.py`, `ui_layouts.py`, `tab_layouts.py`, `results/accessibility/summary.md`, `CHANGELOG.md` |
 
 ### 10.2 Verification of Section 5 Code Issues (5.1–5.12)
 
@@ -252,10 +253,12 @@ Updated: **2026-12-22** (branch `main`, commits `5e8255f` through `9cc4983`). Al
   - Added `.env.example` (verified `.env` is in `.gitignore` and `.dockerignore`) and `tests/test_security.py` (SQL injection, XSS, oversized inputs, null bytes, path traversal).
   - Hotfix `9cc4983`: Added `# syntax=docker/dockerfile:1`, BuildKit pip cache mount (`--mount=type=cache,target=/root/.cache/pip`), `--retries 10 --timeout 120 --prefer-binary`, and a 3-attempt retry loop to survive transient `SSL: RECORD_LAYER_FAILURE` network drops during `start.bat` builds.
   - **User-verified working** via `start.bat` on `http://localhost:8080`.
-- **Task 6 — Accessibility & Interface Quality (`82feec2`):**
+- **Task 6 — Accessibility & Interface Quality (`82feec2`, `44afebb`):**
   - Replaced `dcc.Dropdown` with native `dbc.Select` for `period-dropdown` and `dropdown-fav-lists` so `<label for="...">` binds to native `<select>` controls.
   - Fixed heading hierarchy skips (`H6` -> `H2` styled `.h6`, nested `H2` in KPI cards -> `html.Div`), raised low-contrast greys (`#888`, `#666`, `#AAAAAA`) to `#c9d1d9`/`#d1d5db`, ensured non-empty default modal title, and added `assets/a11y.js` for keyboard `Enter`/`Space` activation on clickable cards.
+  - Hotfix `44afebb` resolved all remaining live WAVE findings: added `fixBrokenAria()` with `MutationObserver` in `assets/a11y.js` to fix broken `dbc.Tabs` `aria-controls="...-tabpane-null"` references and neutralise empty `.tab-pane[role="tabpanel"]` elements; added high-contrast dark-theme `.nav-tabs .nav-link` styles in `assets/styles.css`; and converted skipped `H5` stat card titles (`make_card`) to `html.Div` and skipped `H4`/`H5`/`H6` headings across `ui_components.py`, `ui_layouts.py`, and `tab_layouts.py` to `H2`/`H3` with Bootstrap display classes.
   - Preserved all 24 accessible icon-only `dbc.Button` controls (`.visually-hidden` labels, `aria-hidden="true"` icons, `title` tooltips) and landmarks (`<html lang="en">`, `.skip-link`, `<header>`, `<nav>`, `<main>`, `aria-live="polite"`).
+  - **Live WAVE verified before → after (`http://localhost:8080`):** Errors `9 → 0`, Contrast Errors `8 → 0`, Alerts `2 → 1`, `5 Features`, `12 Structure`, `40 ARIA`, **AIM Score: 10/10**.
   - Evidence: `results/accessibility/summary.md`.
 - **Task 7 — Correctness & Clean-Up (`e2c73a0`):**
   - Rewrote all 13 advice-like strings in `correlation_analysis.py` into neutral factual statements (+ regression test in `tests/test_correlation.py`).
@@ -275,6 +278,7 @@ Updated: **2026-12-22** (branch `main`, commits `5e8255f` through `9cc4983`). Al
 - **Offline deterministic AI audit** verified (`results/after/ai_audit_summary.txt`: 30 outputs, 90 claims, 100.0% consistent) and midpoint alignment bug fixed in code (`4.90 / 5.08 / 5.33` -> mixed, not aligned).
 - **Advice-like language removed** from `correlation_analysis.py` with automated regression coverage; intrinsic-value illustrative disclaimer added.
 - **Shared scoring single source of truth** (`scoring.py`) with passing no-lookahead causality check.
+- **Live WAVE accessibility check verified on `http://localhost:8080`:** reduced from **9 Errors / 8 Contrast Errors / 2 Alerts** to **0 Errors / 0 Contrast Errors / 1 Alert**, with `5 Features`, `12 Structure`, `40 ARIA`, and **AIM Score: 10/10**.
 
 **Not yet executed live (requires network, API key, browser, or GitHub Actions runner):**
 - **Live wider back-test:** Run on host with internet access to populate `results/after/` back-test CSVs and `trial_log.csv` (and report actual live accuracy honestly, even if still below always-up):
@@ -283,7 +287,7 @@ Updated: **2026-12-22** (branch `main`, commits `5e8255f` through `9cc4983`). Al
   `python ai_audit.py --live`
 - **Live end-to-end timing (cold & warm, 10+ runs):** Use the dashboard to populate `logs/timing.csv` and summarise mean/median/min/max including real yFinance and OpenAI latency.
 - **CI, coverage %, `bandit`, and `pip-audit`:** Check the GitHub Actions run of `.github/workflows/ci.yml` on `main` for the `pytest --cov` percentage, `bandit` output, and Linux Docker HTTP 200 log (`pip-audit` can be run on host via `pip install -r requirements-dev.txt && pip-audit`).
-- **Live accessibility verification:** Re-run the WAVE browser extension, Lighthouse Accessibility, and W3C CSS Validator on `http://localhost:8080` and add live before/after counts to `results/accessibility/summary.md`.
+- **Remaining accessibility checks:** Run Lighthouse Accessibility and the W3C CSS Validator on `http://localhost:8080` / `assets/styles.css` (and inspect the 1 remaining WAVE alert manually if desired).
 - **Remaining minor legacy items:** Some emoji `print(...)` calls remain in non-critical code paths; screen-reader data-table equivalents alongside every chart were not added globally to avoid heavy DOM duplication; `pandas-ta==0.4.71b0` remains pinned for Python 3.13 compatibility; macOS deployment remains untested.
 
 ### 10.5 Dissertation Sections Ready to Update

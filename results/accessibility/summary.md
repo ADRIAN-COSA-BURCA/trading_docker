@@ -14,6 +14,19 @@ Screenshot on `http://localhost:8080` reported **9 Errors**, **8 Contrast Errors
 - **8 Contrast Errors (`8 Very low contrast`):** The 8 inactive `.nav-tabs .nav-link` buttons inherited Bootstrap light-mode dark text on the dark background. Fixed in `assets/styles.css` with high-contrast dark-theme `.nav-tabs .nav-link` rules (`#e6edf3` on `#161b22`, hover `#ffffff` on `#21262d`, active `#0d1117` on `#88ebbd`).
 - **2 Alerts (`2 Skipped heading level`):** Green KPI stat cards (`ui_components.py` `make_card`) jumped `H1` → `H5`, and modal/tab section headings skipped to `H4`/`H5`/`H6`. Converted `make_card` title to `html.Div` and normalised skipped headings to proper `H2`/`H3` hierarchy with Bootstrap display classes (`.h4`, `.h5`, `.h6`) across `ui_components.py`, `ui_layouts.py`, and `tab_layouts.py`.
 
+## Live WAVE Before / After Results (`http://localhost:8080`, 2026-12-22)
+
+| Metric | Before (`44afebb` pre-fix) | After (`44afebb` live re-run) |
+|---|---|---|
+| Errors | 9 (9 Broken ARIA reference) | **0** |
+| Contrast Errors | 8 (8 Very low contrast) | **0** |
+| Alerts | 2 (2 Skipped heading level) | **1** |
+| Features | — | **5** |
+| Structural Elements | — | **12** |
+| ARIA | — | **40** |
+| AIM Score | — | **10 / 10** |
+
 ## Verification Status
 - Automated tab-rendering serialization verified (all 7 tabs + modals/tables render cleanly without errors).
-- **Manual host check needed:** Rebuild via `start.bat`, hard-refresh (`Ctrl+Shift+R`) `http://localhost:8080`, and re-run WAVE to confirm 0 Broken ARIA, 0 Nav-Tab Contrast, and 0 Skipped Heading alerts. Also run Lighthouse Accessibility and W3C CSS Validator for final dissertation metrics.
+- **Live WAVE verified (2026-12-22):** **0 Errors**, **0 Contrast Errors**, **1 Alert**, **AIM Score: 10/10** on `http://localhost:8080` (WAVE message: *"Congratulations! No errors were detected!"*).
+- **Remaining optional checks:** Run Lighthouse Accessibility and the W3C CSS Validator on `http://localhost:8080` / `assets/styles.css` for additional dissertation metrics, and manually verify the 1 remaining WAVE alert and keyboard/screen-reader flows across all tabs.
