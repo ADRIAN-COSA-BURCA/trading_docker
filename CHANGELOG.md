@@ -25,3 +25,8 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 - **Changed:** Added thread-safe 300s TTL cache and exponential back-off (`_with_rate_limit_backoff`) on HTTP 429/rate-limit errors in `data_fetchers.fetch_data`. Added per-stage timing CSV logger (`logs/timing.csv`) for `analysis_core` and `ai_insights` in `analysis_callbacks.py` (AI insights already load in a separate callback with `dbc.Spinner`). Added `logs/` to `.gitignore` and `.dockerignore`.
 - **Evidence:** 10-run local synthetic benchmark saved to `results/after/timing_summary.txt`.
 - **Findings addressed:** Section 4/5.10 (initial analysis latency & yFinance rate-limit risk).
+
+## Task 5 — Security & Docker Hardening
+- **Changed:** Converted `Dockerfile` to a 2-stage build (no `build-essential` in runtime image) running as non-root `appuser` with `ENV NUMBA_CACHE_DIR=/tmp/numba_cache`, `HEALTHCHECK`, and Gunicorn `--threads 4`. Removed obsolete `version` key from `docker-compose.yml` and added `init: true`, `mem_limit: 2g`, and `cpus: "2.0"`. Added `.env.example` and `tests/test_security.py`.
+- **Findings addressed:** Section 5.8 (obsolete compose version), Section 5.11 (Docker hardening), Task 5 security tests.
+- **Note:** `bandit` and `pip-audit` are declared in `requirements-dev.txt` and wired into CI (Task 8); not installed locally in sandbox.

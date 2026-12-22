@@ -1,7 +1,7 @@
-version: "3.9"
 services:
   trading-app:
     build: .
+    init: true
     ports:
       - "8080:8080"
     env_file:
@@ -10,4 +10,6 @@ services:
       - TRADING_DB_PATH=/app/data/trading_data.db
     volumes:
       - ./data:/app/data
+    mem_limit: 2g
+    cpus: "2.0"
     restart: unless-stopped
