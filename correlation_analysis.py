@@ -178,14 +178,14 @@ def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_brea
         spy_analysis["trading_implications"] = [
             "🎯 **Market Timing Critical**: Entry/exit timing relative to market cycles crucial for returns",
             "📊 **Use Market Indicators**: SPY, QQQ technical analysis highly relevant for timing",
-            "⏰ **Buy the Dip Strategy**: Market corrections create buying opportunities if fundamentals intact",
+            "⏰ **Cyclical Sensitivity**: Historically declines more sharply than the broad market during corrections",
             "🚨 **Risk Management**: Set wider stops (15-20%) due to market volatility amplification"
         ]
         spy_analysis["portfolio_impact"] = [
             f"⚖️ **Concentration Risk**: Adds market exposure rather than diversification",
             f"🎪 **Volatility Contribution**: Will increase overall portfolio volatility significantly",
             f"📉 **Bear Market Risk**: Expect heavy losses during market downturns (-30% to -50%)",
-            f"🎯 **Position Sizing**: Limit to 5-10% due to high systematic risk"
+            f"🎯 **Risk Note**: High systematic risk implies greater sensitivity to broad market swings"
         ]
 
     elif corr_spy > 0.45:  # Strong positive correlation
@@ -207,7 +207,7 @@ def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_brea
             f"✅ **Good Diversifier**: Provides market exposure with company-specific alpha potential",
             f"🛡️ **Moderate Volatility**: Contributes balanced risk-return to portfolio",
             f"📈 **All-Weather**: Can perform in various market environments due to mixed drivers",
-            f"🎯 **Core-Satellite**: Suitable as either core holding (10-15%) or satellite position (5-8%)"
+            f"🎯 **Role Context**: Historically exhibits moderate market co-movement between core and satellite profiles"
         ]
 
     elif corr_spy > 0.25:  # Moderate positive correlation
@@ -229,7 +229,7 @@ def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_brea
             f"🌟 **Excellent Diversifier**: Low correlation provides genuine portfolio diversification",
             f"🛡️ **Downside Buffer**: May hold up better during market selloffs",
             f"📊 **Volatility Reducer**: Helps smooth overall portfolio returns",
-            f"🎯 **Flexible Sizing**: Can hold larger positions (8-12%) due to diversification benefit"
+            f"🎯 **Diversification Context**: Lower correlation historically provides modest variance diversification"
         ]
 
     elif corr_spy > 0.15:  # Weak positive correlation
@@ -306,14 +306,14 @@ def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_brea
         ]
         spy_analysis["trading_implications"] = [
             "🔍 **Investigate Drivers**: Understand why this stock moves opposite to market",
-            "📈 **Contrarian Entry**: Consider buying when market sentiment is very positive",
+            "📈 **Inverse Behavior**: Historically moves counter to broad market rallies over this window",
             "⏰ **Market Timing**: May perform best during market uncertainty or late-cycle",
             "🎯 **Pair Trading**: Could work well in market-neutral strategies"
         ]
         spy_analysis["portfolio_impact"] = [
             f"🛡️ **Mild Hedge**: Provides some offset to market exposure",
             f"🎪 **Volatility Wild Card**: Could either reduce or increase portfolio volatility",
-            f"🎯 **Tactical Allocation**: Consider increasing weight during market euphoria",
+            f"🎯 **Diversification Note**: Mild negative correlation historically offsets part of market variance",
             f"⚠️ **Monitor Closely**: Negative correlation may not persist - track regime changes"
         ]
 
@@ -336,7 +336,7 @@ def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_brea
             f"🛡️ **Portfolio Insurance**: Provides automatic downside protection",
             f"💎 **Diversification Gold**: Maximum risk reduction benefit to overall portfolio",
             f"⚖️ **Risk Balancer**: Offsets market risk from other holdings",
-            f"🎯 **Strategic Allocation**: Consider 10-15% allocation for portfolio protection"
+            f"🎯 **Diversification Note**: Negative correlation reflects historical offsetting moves; past relationships may not persist"
         ]
 
     # Add market regime sensitivity analysis
@@ -1941,7 +1941,7 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
         beta_analysis["trading_implications"] = [
             "🎯 **Entry Strategy**: Best bought during market oversold conditions or early bull market phases",
             "⏰ **Timing Critical**: Market timing becomes crucial - wrong timing amplifies losses",
-            "📉 **Stop Losses**: Set tighter stops (15-20%) due to amplified downside risk",
+            "📉 **Downside Sensitivity**: High beta historically amplifies drawdowns during broad market selloffs",
             "🔄 **Rotation Play**: Excellent for sector rotation strategies when market momentum is strong"
         ]
         beta_analysis["risk_warnings"] = [
@@ -1960,7 +1960,7 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
             f"🌊 **Market Rider**: Performs best in trending markets (up or down)"
         ]
         beta_analysis["trading_implications"] = [
-            "📊 **Market Timing**: Benefits from buying market dips and selling market peaks",
+            "📊 **Cycle Sensitivity**: Performance historically fluctuates closely with broader market cycles",
             "🎯 **Accumulation Strategy**: Dollar-cost averaging works well due to market correlation",
             "🔍 **Technical Analysis**: Market indicators (SPY, QQQ) are highly relevant for timing",
             "💼 **Portfolio Role**: Suitable as core growth holding in risk-on environments"
@@ -2019,7 +2019,7 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
         ]
         beta_analysis["trading_implications"] = [
             "🚨 **Portfolio Hedge**: Ideal for hedging market exposure and reducing overall portfolio beta",
-            "⏰ **Crisis Allocation**: Consider increasing allocation during market euphoria or late-cycle conditions",
+            "⏰ **Regime Context**: Negative beta reflects historical counter-cyclical moves, which can shift across regimes",
             "📉 **Contrarian Entry**: Best bought when market sentiment is extremely positive",
             "🎪 **Volatility Beneficiary**: May outperform when VIX spikes and during flight-to-quality periods"
         ]
@@ -2175,7 +2175,7 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
                 f"📊 **Correlation Benefit**: Low/negative correlation with risk assets enhances diversification"
             ]
             safe_haven_analysis["portfolio_role"] = [
-                "🎯 **Core Defensive Holding**: Allocate 10-20% for portfolio stability",
+                "🎯 **Defensive Profile**: Higher safe-haven score reflects lower historical stress drawdowns",
                 "⚖️ **Risk Balancer**: Counteracts volatility from growth positions",
                 "🔄 **Rebalancing Source**: Use appreciation to buy beaten-down risk assets",
                 "📈 **Insurance Premium**: Accept lower returns for downside protection"
@@ -2233,7 +2233,7 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
             f"🎯 **Boom-Bust Cycle**: Thrives in bull markets, crashes in bear markets"
         ]
         safe_haven_analysis["portfolio_role"] = [
-            "🚨 **High Risk Allocation**: Limit to 5-10% of total portfolio maximum",
+            "🚨 **Risk Profile**: Elevated market sensitivity and drawdown exposure relative to benchmarks",
             "⏰ **Market Timing Critical**: Entry and exit timing crucial for returns",
             "🎯 **Speculation Vehicle**: Treat as high-risk, high-reward speculation",
             "🛡️ **Hedge Requirement**: Must pair with defensive assets to manage portfolio risk"
@@ -2390,7 +2390,7 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
             "summary"] = f"**ELEVATED RISK PROFILE** - Score {overall_score}/100 indicates above-average risk requiring careful management."
         overall_analysis["investment_thesis"] = [
             f"⚠️ **Higher Risk-Return**: Potential for good returns but with significant risk",
-            f"🎯 **Satellite Position**: Limit to 5-8% of total portfolio",
+            f"🎯 **Risk Context**: Higher idiosyncratic risk means company-specific events dominate return variance",
             f"⏰ **Timing Critical**: Entry and exit timing crucial for success",
             f"📊 **Active Management**: Requires ongoing attention and adjustments"
         ]

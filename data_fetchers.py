@@ -4,7 +4,7 @@ import yfinance as yf
 import pandas as pd
 import pytz
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import threading
 import time
 import numpy as np
@@ -20,7 +20,7 @@ import plotly.express as px
 from dash import html, dcc
 import dash_bootstrap_components as dbc
 
-warnings.filterwarnings('ignore')
+# Warnings kept visible (do not suppress process-wide)
 
 
 MARKET_INDICES = {
@@ -139,7 +139,7 @@ def fetch_market_data():
 
 def get_market_status():
     """Get current market status for UK, US, and major Asian markets"""
-    now_utc = datetime.utcnow()
+    now_utc = datetime.now(timezone.utc)
 
     # Define time zones
     timezones = {
@@ -346,7 +346,7 @@ def calculate_intrinsic_value_yfinance(info, ticker=None):
     is_uk_stock_symbol = symbol.endswith('.L')
 
     print(f"🔍 Calculating intrinsic value for {symbol} (UK: {is_uk_stock_symbol})")
-    debug_intrinsic_value_inputs(info, symbol)
+    # Debug input dump disabled in production code
 
     # Get basic financial metrics
     shares = info.get("sharesOutstanding")

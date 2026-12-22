@@ -1,6 +1,6 @@
 # trading_modular/main_code.py
 
-from datetime import datetime
+from datetime import datetime, timezone
 import datetime as dt_module
 from io import StringIO
 import sqlite3
@@ -902,7 +902,7 @@ def toggle_fav_modal(open_click, close_click, confirm_click,
                 market_cap=company_info.get("marketCap") or info.get("marketCap"),
                 shares_outstanding=company_info.get("sharesOutstanding") or info.get("sharesOutstanding"),
                 latest_price=latest_price or info.get("currentPrice") or info.get("previousClose"),
-                latest_price_ts=datetime.utcnow().isoformat(),
+                latest_price_ts=datetime.now(timezone.utc).isoformat(),
                 raw_info=company_info if company_info else info,
                 fifty_two_week_high=company_info.get("fiftyTwoWeekHigh") or info.get("fiftyTwoWeekHigh"),
                 fifty_two_week_low=company_info.get("fiftyTwoWeekLow") or info.get("fiftyTwoWeekLow"),
@@ -923,7 +923,7 @@ def toggle_fav_modal(open_click, close_click, confirm_click,
             existing_symbol = r["symbol"] if hasattr(r, "keys") else r
             if existing_symbol == symbol:
                 print(f"⚠️ {symbol} already exists in favorites list {selected_list_id}")
-                return False, no_update, datetime.utcnow().isoformat()
+                return False, no_update, datetime.now(timezone.utc).isoformat()
 
         # 6) Insert price history with volume data
         if ticker and 'hist' in locals() and not hist.empty:
@@ -1066,7 +1066,7 @@ def toggle_fav_modal(open_click, close_click, confirm_click,
         print(f"✅ Successfully added {symbol} to favorites list {selected_list_id}")
 
         # Emit refresh token
-        return False, no_update, datetime.utcnow().isoformat()
+        return False, no_update, datetime.now(timezone.utc).isoformat()
 
     # default
     return is_open, no_update, no_update
@@ -2713,7 +2713,7 @@ def manual_refresh_favorites(n_clicks, active_tab_value):
     print(f"🔘 MANUAL REFRESH TRIGGERED: n_clicks={n_clicks}, tab={active_tab_value}")
 
     try:
-        from datetime import datetime  # ADD THIS IMPORT
+        from datetime import datetime, timezone  # ADD THIS IMPORT
 
         # Trigger data update
         updated_count = update_favorite_stocks_data()
@@ -2729,7 +2729,7 @@ def manual_refresh_favorites(n_clicks, active_tab_value):
         return status_msg, refresh_signal
 
     except Exception as e:
-        from datetime import datetime  # ADD THIS IMPORT HERE TOO
+        from datetime import datetime, timezone  # ADD THIS IMPORT HERE TOO
         error_msg = f"❌ Refresh failed: {str(e)}"
         print(f"❌ REFRESH ERROR: {e}")
         return error_msg, dash.no_update

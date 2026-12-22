@@ -35,6 +35,23 @@ class TestCorrelationMetrics(unittest.TestCase):
         if "Beta_R2" in breakdown:
             self.assertAlmostEqual(breakdown["Beta_R2"] * 100.0, breakdown["Market_Beta_%"], places=1)
 
+    def test_no_financial_advice_phrases_in_correlation_module(self):
+        with open("correlation_analysis.py", encoding="utf-8") as f:
+            src = f.read()
+        forbidden = [
+            "Limit to 5-10%",
+            "Limit to 5-8%",
+            "Set tighter stops",
+            "Buy the Dip Strategy",
+            "Consider buying",
+            "Allocate 10-20%",
+            "Consider 10-15% allocation",
+            "Consider increasing allocation",
+            "buying market dips and selling market peaks",
+        ]
+        for phrase in forbidden:
+            self.assertNotIn(phrase, src, f"Advice-like phrase remains: {phrase}")
+
 
 if __name__ == "__main__":
     unittest.main()

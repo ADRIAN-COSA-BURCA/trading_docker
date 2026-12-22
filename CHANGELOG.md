@@ -34,3 +34,11 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 ## Task 6 — Deep WAVE Accessibility & Interface Quality
 - **Changed:** Replaced `dcc.Dropdown` with native `dbc.Select` for `period-dropdown` and `dropdown-fav-lists` in `ui_layouts.py` (fixes WAVE missing form label errors). Fixed heading hierarchy skips (`H6` -> `H2` styled `.h6`, nested `H2` in KPI cards -> `html.Div`). Raised low-contrast greys (`#888`, `#666`, `#AAAAAA`) to `#c9d1d9`/`#d1d5db`. Added `assets/a11y.js` for keyboard `Enter`/`Space` activation on clickable cards. Added *"Illustrative estimate only — not financial advice."* notice on Intrinsic Value Analysis. Saved static summary to `results/accessibility/summary.md`.
 - **Finding addressed:** WAVE evaluation errors & WCAG 2.2 AA contrast/labels/keyboard navigation.
+
+## Task 7 — Correctness & Clean-Up
+- **Changed:** Rewrote all 13 advice-like strings in `correlation_analysis.py` into neutral factual descriptions (added regression test in `tests/test_correlation.py`). Removed unconditional `debug_intrinsic_value_inputs()` call and global `warnings.filterwarnings('ignore')` from `data_fetchers.py`. Replaced remaining `datetime.utcnow()` calls in `data_fetchers.py` and `main_code.py` with `datetime.now(timezone.utc)`. Documented price-adjustment policy (`auto_adjust=False` for indicators/candlesticks, `auto_adjust=True` for total-return correlation).
+- **Findings addressed:** Section 5.3, 5.6, 5.7, 5.8.
+
+## Task 8 — Continuous Integration
+- **Changed:** Added `.github/workflows/ci.yml` running Python 3.13 setup, `pytest --cov=.` (XML + text report), `bandit -r . -x ./tests -ll`, Linux `docker build`, and container HTTP 200 smoke test on port 8080.
+- **Finding addressed:** Section 4 (no CI / Linux deployment evidence).
