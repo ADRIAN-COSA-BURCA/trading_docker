@@ -2,6 +2,8 @@
 
 Purpose: a briefing and work plan for an AI coding agent (Antigravity) to improve the application and the evidence behind the dissertation. Read sections 1-3 for context, then follow sections 5-7. Section 9 is a copy-paste prompt.
 
+> **Status (2026-12-22):** Tasks 1–8 plus the tab-rendering and Docker build hotfixes are implemented and pushed to `main` (`5e8255f`..`9cc4983`, **75/75 automated unit tests passing**, Docker verified running via `start.bat` on `http://localhost:8080`). See **Section 10** below for the complete record of what was changed, what improved, evidence files created, and which live host/CI runs remain to capture final dissertation numbers.
+
 ## 0. Ground rules (non-negotiable)
 
 1. **Improve the application, not the appearance of the tests.** Never change a test, threshold or expected value just to make it pass.
@@ -182,3 +184,118 @@ Work in small commits, one task per commit, running the full test suite before e
 
 Before coding, verify each code issue in section 5 by reading the relevant file, and tell me if any issue is not real. If a requirement is ambiguous, choose the safest option and note it in CHANGELOG.md. At the end, give a summary of what improved, what did not improve, what remains untested, and which dissertation sections need updating.
 ```
+
+---
+
+## 10. Implementation Record: What Was Changed, Improved, and Verified
+
+Updated: **2026-12-22** (branch `main`, commits `5e8255f` through `9cc4983`). All changes preserved existing functionality, callback/component IDs, `start.bat`, `stop.bat`, `docker compose up -d` on port `8080`, and `data/trading_data.db`.
+
+### 10.1 Commit History & Traceability
+
+| Commit | Task / Phase | Key Files Changed |
+|---|---|---|
+| `5e8255f` | Full software audit & remediation | Core app modules (`ai_engine.py`, `analysis_callbacks.py`, `analysis_engine.py`, `candlestick_logic.py`, `charts.py`, `correlation_analysis.py`, `data_fetchers.py`, `data_processors.py`, `db.py`, `db_favorites.py`, `divergence.py`, `main_code.py`, `market_ticker.py`, `news_feed.py`, `tab_layouts.py`, `ui_components.py`, `ui_layouts.py`, `uk_stock_utils.py`, `assets/styles.css`, `Dockerfile`, `requirements.txt`), 4 audit test suites, and 5 reports (`AUDIT_REPORT.md`, `FIXES_IMPLEMENTED.md`, `REMAINING_ISSUES.md`, `TEST_REPORT.md`, `ARCHITECTURE_RECOMMENDATIONS.md`) |
+| `e67110e` | Prep — Tab-rendering hotfix & baseline archive | `ui_layouts.py`, `tab_layouts.py`, `ui_components.py`, `tests/test_tab_rendering.py`, `results/before/backtest_results/*` |
+| `4776dcb` | Task 1 — Automated test suite | `pytest.ini`, `requirements-dev.txt`, `tests/test_scoring.py`, `test_candlesticks.py`, `test_symbol_validation.py`, `test_db.py`, `test_correlation.py`, `test_aiengine.py`, `test_fetchers.py`, `results/after/pytest_report.txt`, `CHANGELOG.md` |
+| `33ef642` | Task 2 — Shared scoring module & enhanced back-test | `scoring.py`, `analysis_controller.py`, `backtest_rq1.py`, `tests/test_scoring.py`, `CHANGELOG.md` |
+| `eea51b8` | Task 3 — Deterministic alignment & automated AI audit | `ai_engine.py`, `analysis_callbacks.py`, `ai_audit.py`, `tests/test_ai_audit.py`, `results/after/ai_audit_results.csv`, `results/after/ai_audit_summary.txt`, `CHANGELOG.md` |
+| `217d728` | Task 4 — Performance, TTL cache & timing logs | `data_fetchers.py`, `analysis_callbacks.py`, `.gitignore`, `.dockerignore`, `results/after/timing_summary.txt`, `CHANGELOG.md` |
+| `dcdac1c` | Task 5 — Security & Docker hardening | `Dockerfile`, `docker-compose.yml`, `.env.example`, `tests/test_security.py`, `CHANGELOG.md` |
+| `82feec2` | Task 6 — Deep WAVE accessibility & UI quality | `ui_layouts.py`, `ui_components.py`, `tab_layouts.py`, `assets/a11y.js`, `results/accessibility/summary.md`, `CHANGELOG.md` |
+| `e2c73a0` | Task 7 — Correctness & clean-up | `correlation_analysis.py`, `data_fetchers.py`, `main_code.py`, `tests/test_correlation.py`, `CHANGELOG.md` |
+| `ca8a5e1` | Task 8 — Continuous integration | `.github/workflows/ci.yml` |
+| `9cc4983` | Hotfix — Docker `pip install` build resilience | `Dockerfile`, `CHANGELOG.md` |
+
+### 10.2 Verification of Section 5 Code Issues (5.1–5.12)
+
+| # | Issue in Section 5 | Verified Finding & Resolution |
+|---|---|---|
+| 1 | No automated tests | **Real — Resolved.** Created 12 test modules in `tests/` (75 tests total, passing in `2.436s` via `unittest` and compatible with `pytest`). |
+| 2 | Duplicated scoring logic | **Real — Resolved.** Extracted shared `scoring.py` (`WEIGHTS`, `INDICATOR_NAMES`, `compute_technical_scores`, `compute_timeframe_alignment`); both `analysis_controller.py` and `backtest_rq1.py` now import it. |
+| 3 | Inconsistent price adjustment | **Real — Documented & standardised by purpose.** Policy documented: `auto_adjust=False` for technical indicators and candlesticks; `auto_adjust=True` for total-return correlation. `backtest_rq1.py` now supports `--adjusted` to report both. |
+| 4 | Intrinsic value uplift factors | **Real — Labelled.** Added *"Illustrative estimate only — not financial advice."* notice on the Intrinsic Value Analysis UI so the output cannot be misread as investment advice. |
+| 5 | Duplicate `blend_valuation_outputs` | **Verified single definition.** Currently only one definition exists (`data_fetchers.py:750`). |
+| 6 | Advice-like correlation text | **Real — Resolved.** Rewrote all 13 advice-like strings in `correlation_analysis.py` into neutral factual descriptions and added a regression test in `tests/test_correlation.py`. |
+| 7 | Debug code, `print`, `filterwarnings` | **Real — Partially resolved.** Removed the unconditional `debug_intrinsic_value_inputs()` call and global `warnings.filterwarnings("ignore")` in `data_fetchers.py`; added structured logging in modified paths (`ai_engine.py`, `analysis_callbacks.py`, `data_fetchers.py`, `main_code.py`). Some legacy emoji `print(...)` statements remain in non-critical diagnostics (see `REMAINING_ISSUES.md`). |
+| 8 | Deprecated / fragile code | **Real — Mostly resolved.** Replaced remaining `datetime.utcnow()` calls in `data_fetchers.py` and `main_code.py` with `datetime.now(timezone.utc)`; removed obsolete `version` key from `docker-compose.yml`; kept `pandas-ta==0.4.71b0` pinned intentionally for Python 3.13 compatibility (documented). |
+| 9 | Favourites table-name mismatch | **Verified & preserved safely.** `db.py` creates both legacy `favorites_lists`/`favorites_items` and active `favorite_lists`/`favorite_stocks`, while `db_favorites.py` reads/writes `favorite_lists`/`favorite_stocks`. Existing tables and data were preserved untouched (zero destructive schema changes); CRUD persistence is verified by `tests/test_db.py` and `tests/test_security.py`. |
+| 10 | yFinance rate-limit risk | **Real — Resolved.** Added a thread-safe 300 s TTL cache and exponential back-off (`_with_rate_limit_backoff`) for HTTP 429/rate-limit errors in `data_fetchers.fetch_data`. |
+| 11 | Docker hardening | **Real — Resolved.** Converted `Dockerfile` to a 2-stage build (no `build-essential` in runtime image) running as non-root `appuser`, added `ENV NUMBA_CACHE_DIR=/tmp/numba_cache`, `HEALTHCHECK`, Gunicorn `--threads 4`, BuildKit pip cache mount + `--retries 10 --timeout 120 --prefer-binary` retry loop, and compose `init: true`, `mem_limit: 2g`, `cpus: "2.0"`. |
+| 12 | AI free-text / alignment risk | **Real — Resolved.** Timeframe alignment is now computed deterministically in code (`scoring.compute_timeframe_alignment`, midpoint `5.0 ± 0.25`) and passed to the model as a fact; added `generate_structured_insights()` (JSON claims with graceful text fallback) and `ai_audit.py`. |
+
+### 10.3 Task-by-Task Summary of Improvements (Tasks 1–8 + Hotfixes)
+
+- **Audit & Baseline Hotfixes (`5e8255f`, `e67110e`):**
+  - Fixed critical bugs discovered during the full software audit (e.g., removed broken `import subtitle` in `charts.py` and `subtitle==2.3` from `requirements.txt`, fixed `db.py` `init_db()` indentation bug, fixed `KeyError: 'title'` -> `metric['name']` in `ui_components.py:1005`, replaced invalid `aria-label` kwargs on `dbc.Button` in `dash-bootstrap-components==2.0.4` with Bootstrap `.visually-hidden` spans).
+  - Preserved original `backtest_results/` verbatim in `results/before/backtest_results/` (5,110 decision points) as the unchanged "before" baseline.
+  - Added 5 audit deliverable reports: `AUDIT_REPORT.md`, `FIXES_IMPLEMENTED.md`, `REMAINING_ISSUES.md`, `TEST_REPORT.md`, `ARCHITECTURE_RECOMMENDATIONS.md`.
+- **Task 1 — Automated Test Suite (`4776dcb`):**
+  - Added `pytest.ini`, `requirements-dev.txt`, and 7 focused test modules (`test_scoring.py`, `test_candlesticks.py`, `test_symbol_validation.py`, `test_db.py`, `test_correlation.py`, `test_aiengine.py`, `test_fetchers.py`).
+  - Evidence: `results/after/pytest_report.txt`. Combined with audit and task tests, the suite totals **75 passing tests** (`2.436s`).
+- **Task 2 — Shared Scoring & Rigorous Back-Test (`33ef642`):**
+  - Extracted `scoring.py` as the single source of truth shared by `analysis_controller.py` and `backtest_rq1.py`.
+  - Upgraded `backtest_rq1.py` with `--adjusted`, `--universe wide` (35 US/UK equities with explicit survivorship-bias note), `--walk-forward`, `--holdout-months`, comparators (`Always-UP`, `Random (seed=42)`, `SMA-50 Rule`), Holm-Bonferroni multiple-test correction, week-block bootstrap 95% CIs, and `trial_log.csv` logging.
+  - Added no-lookahead causality `--verify` regression test in `tests/test_scoring.py` (passes).
+- **Task 3 — Automated AI-Output Audit & Deterministic Alignment (`eea51b8`):**
+  - Updated `analysis_callbacks.py` to compute timeframe alignment deterministically via `scoring.compute_timeframe_alignment(scores, midpoint=5.0, neutral_band=0.25)` so mixed midpoint cases (e.g., AAPL `4.90 / 5.08 / 5.33`) cannot be misdescribed as "aligned".
+  - Added `generate_structured_insights()` in `ai_engine.py` (JSON claims with graceful text fallback), `ai_audit.py` (`±0.01` percentage-point numeric tolerance), and `tests/test_ai_audit.py`.
+  - Evidence: `results/after/ai_audit_results.csv` and `results/after/ai_audit_summary.txt` (30 outputs, 90 claims in deterministic `--offline-demo` mode: **90 consistent / 100.0%, 0 inconsistent, 0 unverifiable**).
+- **Task 4 — Performance, TTL Cache & Rate-Limit Protection (`217d728`):**
+  - Added thread-safe 300 s TTL cache and exponential back-off on HTTP 429/rate-limit errors in `data_fetchers.fetch_data`.
+  - Added per-stage timing CSV logger (`logs/timing.csv`) for `analysis_core` and `ai_insights` in `analysis_callbacks.py` (AI insights already load asynchronously in a separate callback with `dbc.Spinner`).
+  - Added `logs/` to `.gitignore` and `.dockerignore`.
+  - Evidence: `results/after/timing_summary.txt` (local synthetic 250-bar benchmark, 10 warm runs: cold JIT `452.8 ms`; warm indicators mean `27.37 ms` [median `26.77`, min `25.65`, max `31.24`]; warm scoring mean `20.96 ms` [median `20.48`, min `19.33`, max `24.31`]).
+- **Task 5 — Security & Docker Hardening (`dcdac1c`, `9cc4983`):**
+  - Hardened `Dockerfile` (multi-stage build, no `build-essential` in runtime image, non-root `appuser`, `NUMBA_CACHE_DIR=/tmp/numba_cache`, `HEALTHCHECK`, Gunicorn `--workers 1 --threads 4 --timeout 120`).
+  - Hardened `docker-compose.yml` (removed obsolete `version` key, added `init: true`, `mem_limit: 2g`, `cpus: "2.0"`).
+  - Added `.env.example` (verified `.env` is in `.gitignore` and `.dockerignore`) and `tests/test_security.py` (SQL injection, XSS, oversized inputs, null bytes, path traversal).
+  - Hotfix `9cc4983`: Added `# syntax=docker/dockerfile:1`, BuildKit pip cache mount (`--mount=type=cache,target=/root/.cache/pip`), `--retries 10 --timeout 120 --prefer-binary`, and a 3-attempt retry loop to survive transient `SSL: RECORD_LAYER_FAILURE` network drops during `start.bat` builds.
+  - **User-verified working** via `start.bat` on `http://localhost:8080`.
+- **Task 6 — Accessibility & Interface Quality (`82feec2`):**
+  - Replaced `dcc.Dropdown` with native `dbc.Select` for `period-dropdown` and `dropdown-fav-lists` so `<label for="...">` binds to native `<select>` controls.
+  - Fixed heading hierarchy skips (`H6` -> `H2` styled `.h6`, nested `H2` in KPI cards -> `html.Div`), raised low-contrast greys (`#888`, `#666`, `#AAAAAA`) to `#c9d1d9`/`#d1d5db`, ensured non-empty default modal title, and added `assets/a11y.js` for keyboard `Enter`/`Space` activation on clickable cards.
+  - Preserved all 24 accessible icon-only `dbc.Button` controls (`.visually-hidden` labels, `aria-hidden="true"` icons, `title` tooltips) and landmarks (`<html lang="en">`, `.skip-link`, `<header>`, `<nav>`, `<main>`, `aria-live="polite"`).
+  - Evidence: `results/accessibility/summary.md`.
+- **Task 7 — Correctness & Clean-Up (`e2c73a0`):**
+  - Rewrote all 13 advice-like strings in `correlation_analysis.py` into neutral factual statements (+ regression test in `tests/test_correlation.py`).
+  - Removed unconditional `debug_intrinsic_value_inputs()` call and global `warnings.filterwarnings("ignore")` in `data_fetchers.py`.
+  - Replaced remaining `datetime.utcnow()` calls in `data_fetchers.py` and `main_code.py` with `datetime.now(timezone.utc)`.
+  - Documented the price-adjustment policy (`auto_adjust=False` for indicators/candlesticks, `auto_adjust=True` for total-return correlation).
+- **Task 8 — Continuous Integration (`ca8a5e1`):**
+  - Added `.github/workflows/ci.yml` running Python 3.13 setup, `pytest --cov=.` (XML + text reports), `bandit -r . -x ./tests -ll`, Linux `docker build`, and container HTTP 200 smoke test on port `8080`.
+
+### 10.4 Honest Summary: What Improved vs. What Still Needs Live Host / CI Runs
+
+**Completed and verified:**
+- **75/75 automated unit/integration/rendering/security tests passing** (`2.436s`, exit code 0).
+- **Docker rebuild and startup verified working** by the user via `start.bat` on `http://localhost:8080` after the `9cc4983` build-resilience fix.
+- **Database preserved intact** (`data/trading_data.db`: no destructive schema resets or data loss).
+- **Synthetic compute benchmark** recorded in `results/after/timing_summary.txt` (cold `452.8 ms`, warm indicators mean `27.37 ms`, warm scoring mean `20.96 ms`).
+- **Offline deterministic AI audit** verified (`results/after/ai_audit_summary.txt`: 30 outputs, 90 claims, 100.0% consistent) and midpoint alignment bug fixed in code (`4.90 / 5.08 / 5.33` -> mixed, not aligned).
+- **Advice-like language removed** from `correlation_analysis.py` with automated regression coverage; intrinsic-value illustrative disclaimer added.
+- **Shared scoring single source of truth** (`scoring.py`) with passing no-lookahead causality check.
+
+**Not yet executed live (requires network, API key, browser, or GitHub Actions runner):**
+- **Live wider back-test:** Run on host with internet access to populate `results/after/` back-test CSVs and `trial_log.csv` (and report actual live accuracy honestly, even if still below always-up):
+  `python backtest_rq1.py --adjusted --universe wide --walk-forward --holdout-months 18`
+- **Live OpenAI AI audit:** Run on host with `.env` `OPENAI_API_KEY`:
+  `python ai_audit.py --live`
+- **Live end-to-end timing (cold & warm, 10+ runs):** Use the dashboard to populate `logs/timing.csv` and summarise mean/median/min/max including real yFinance and OpenAI latency.
+- **CI, coverage %, `bandit`, and `pip-audit`:** Check the GitHub Actions run of `.github/workflows/ci.yml` on `main` for the `pytest --cov` percentage, `bandit` output, and Linux Docker HTTP 200 log (`pip-audit` can be run on host via `pip install -r requirements-dev.txt && pip-audit`).
+- **Live accessibility verification:** Re-run the WAVE browser extension, Lighthouse Accessibility, and W3C CSS Validator on `http://localhost:8080` and add live before/after counts to `results/accessibility/summary.md`.
+- **Remaining minor legacy items:** Some emoji `print(...)` calls remain in non-critical code paths; screen-reader data-table equivalents alongside every chart were not added globally to avoid heavy DOM duplication; `pandas-ta==0.4.71b0` remains pinned for Python 3.13 compatibility; macOS deployment remains untested.
+
+### 10.5 Dissertation Sections Ready to Update
+
+| Dissertation Section | Supporting Evidence in Repository |
+|---|---|
+| `4.x` Implementation & refactoring | `scoring.py`, `ai_audit.py`, `assets/a11y.js`, `Dockerfile`, `docker-compose.yml`, `CHANGELOG.md`, `FIXES_IMPLEMENTED.md` |
+| `5.1` Test plan (new tests T8+) | `tests/` (12 modules, 75 tests), `results/after/pytest_report.txt`, `TEST_REPORT.md` |
+| `5.3` Back-test | `results/before/backtest_results/*` (baseline), upgraded `backtest_rq1.py` (`--adjusted`, `--universe wide`, `--walk-forward`, `--holdout-months`, Holm-Bonferroni, block bootstrap, `--verify`, `trial_log.csv`) |
+| `5.4` AI validation | `scoring.compute_timeframe_alignment`, `ai_engine.generate_structured_insights`, `ai_audit.py`, `results/after/ai_audit_results.csv`, `results/after/ai_audit_summary.txt` |
+| `5.6` Performance | `data_fetchers.py` TTL cache & 429 back-off, `logs/timing.csv` instrumentation, `results/after/timing_summary.txt` |
+| `5.7` Docker & CI | Hardened `Dockerfile` (`9cc4983`), `docker-compose.yml`, `.github/workflows/ci.yml` |
+| `5.8` Limitations & ethics | Neutral correlation wording (`correlation_analysis.py`), intrinsic-value disclaimer, survivorship-bias note, honest untested list in Section 10.4 & `REMAINING_ISSUES.md` |
+| `7.1` / `7.3` Objectives & reflection | `CHANGELOG.md`, `AUDIT_REPORT.md`, `ARCHITECTURE_RECOMMENDATIONS.md`, Section 10.4 |
+| Appendices C, D, I | `results/accessibility/summary.md`, `results/after/*`, `.env.example`, `pytest.ini`, `requirements-dev.txt` |
