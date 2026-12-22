@@ -566,18 +566,18 @@ def create_summary_layout(company_info_dict, data, period, symbol, financial_dat
                 ], xs=12, md=8),
                 dbc.Col([
                     dbc.ButtonGroup([
-                        dbc.Button("📊", id="summary-chart-load-btn",
+                        dbc.Button([html.Span("📊", **{"aria-hidden": "true"}), html.Span("Load Price Chart", className="visually-hidden")],
+                                   id="summary-chart-load-btn",
                                    color="success", size="sm", outline=True,
-                                   title="Load Price Chart",
-                                   **{"aria-label": "Load Price Chart"}),
-                        dbc.Button("🗕", id="summary-chart-minimize-btn",
+                                   title="Load Price Chart"),
+                        dbc.Button([html.Span("🗕", **{"aria-hidden": "true"}), html.Span("Minimize Price Chart", className="visually-hidden")],
+                                   id="summary-chart-minimize-btn",
                                    color="warning", size="sm", outline=True,
-                                   title="Minimize", disabled=True,
-                                   **{"aria-label": "Minimize Price Chart"}),
-                        dbc.Button("❌", id="summary-chart-close-btn",
+                                   title="Minimize", disabled=True),
+                        dbc.Button([html.Span("❌", **{"aria-hidden": "true"}), html.Span("Close Price Chart", className="visually-hidden")],
+                                   id="summary-chart-close-btn",
                                    color="danger", size="sm", outline=True,
-                                   title="Close Chart", disabled=True,
-                                   **{"aria-label": "Close Price Chart"})
+                                   title="Close Chart", disabled=True)
                     ], size="sm")
                 ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
             ])
@@ -626,18 +626,18 @@ def create_summary_layout(company_info_dict, data, period, symbol, financial_dat
                 ], xs=12, md=8),
                 dbc.Col([
                     dbc.ButtonGroup([
-                        dbc.Button("💰", id="intrinsic-value-load-btn",
+                        dbc.Button([html.Span("💰", **{"aria-hidden": "true"}), html.Span("Load Intrinsic Value Analysis", className="visually-hidden")],
+                                 id="intrinsic-value-load-btn",
                                  color="success", size="sm", outline=True,
-                                 title="Load Valuation Analysis",
-                                 **{"aria-label": "Load Intrinsic Value Analysis"}),
-                        dbc.Button("🗕", id="intrinsic-value-minimize-btn",
+                                 title="Load Valuation Analysis"),
+                        dbc.Button([html.Span("🗕", **{"aria-hidden": "true"}), html.Span("Minimize Intrinsic Value Analysis", className="visually-hidden")],
+                                 id="intrinsic-value-minimize-btn",
                                  color="warning", size="sm", outline=True,
-                                 title="Minimize", disabled=True,
-                                 **{"aria-label": "Minimize Intrinsic Value Analysis"}),
-                        dbc.Button("❌", id="intrinsic-value-close-btn",
+                                 title="Minimize", disabled=True),
+                        dbc.Button([html.Span("❌", **{"aria-hidden": "true"}), html.Span("Close Intrinsic Value Analysis", className="visually-hidden")],
+                                 id="intrinsic-value-close-btn",
                                  color="danger", size="sm", outline=True,
-                                 title="Close Analysis", disabled=True,
-                                 **{"aria-label": "Close Intrinsic Value Analysis"})
+                                 title="Close Analysis", disabled=True)
                     ], size="sm")
                 ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
             ])

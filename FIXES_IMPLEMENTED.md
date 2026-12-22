@@ -93,4 +93,10 @@ All changes followed a minimum-invasive approach preserving existing callback ID
 - `tests/test_data_and_correlation.py` (10 tests)
 - `tests/test_db_and_ai.py` (6 tests)
 - `tests/test_app_and_charts.py` (6 tests)
-- **Result:** 37/37 passed in 1.033s.
+- `tests/test_tab_rendering.py` (8 tests)
+- **Result:** 45/45 passed in 1.271s.
+
+## 12. Post-Push Hotfix (Tab Rendering Regression)
+- **Root cause 1 (`ui_layouts.py`, `tab_layouts.py`):** `dash-bootstrap-components==2.0.4` `dbc.Button` rejects wildcard `aria-*` keyword arguments, causing `TypeError` across every tab renderer. Removed `**{"aria-label": ...}` from all 24 `dbc.Button` calls (6 in `ui_layouts.py`, 18 in `tab_layouts.py`) and replaced them with Bootstrap 5 `.visually-hidden` labels (`[html.Span(icon, **{"aria-hidden": "true"}), html.Span(label, className="visually-hidden")]`) alongside existing `title` attributes.
+- **Root cause 2 (`ui_components.py:1005`):** `create_financial_cards_section` referenced `metric['title']` instead of `metric['name']`, causing `KeyError: 'title'` when building the 6 financial cards. Fixed to `metric['name']` (caught immediately by the new `tests/test_tab_rendering.py`).
+- **Verified by:** All 45 unit and tab-rendering tests passing (`PlotlyJSONEncoder` full tree serialization across all 7 tabs + financial UI builders).

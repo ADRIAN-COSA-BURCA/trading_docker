@@ -14,11 +14,13 @@ python -m unittest discover -s tests -v
 | `tests/test_data_and_correlation.py` | 10 | 10 | 0 | `calculate_price_change` zero prev price, in-place `assign_float_column`, `_safe_float` NaN/Inf, YoY negative prior value, `fetch_financial_data` non-double-counted `total_debt`, correlation missing columns, VIX sign wording, zero-vol diversification, mild defensive safe-haven details, `primary_symbol=None` gauge |
 | `tests/test_db_and_ai.py` | 6 | 6 | 0 | Isolated temp SQLite DB: WAL mode, new indexes, `upsert_stock`, `'My Favorites'` delete guard, FK cascade delete; mocked `ai_engine`: `GBp` currency, directive sanitizer, sanitized unexpected error, truncated bullet removal |
 | `tests/test_app_and_charts.py` | 6 | 6 | 0 | `charts.py` `< 2` assets without `UnboundLocalError`, correlation zero-denom, all-NaN indicator charts; `market_ticker` neutral color & non-blocking import; `news_feed` per-request `requests.get` timeout |
-| **Total** | **37** | **37** | **0** | **Runtime: 1.033s** |
+| `tests/test_tab_rendering.py` | 8 | 8 | 0 | Renders & JSON-serializes `render_summary_tab`, `render_financials_tab`, `render_analysis_tab`, `render_charts_tab_optimized`, `render_candlestick_tab`, `render_correlation_tab`, `render_news_tab`, `create_financial_cards_section`, `create_financial_modal`, and `create_high_contrast_metrics_summary` |
+| **Total** | **45** | **45** | **0** | **Runtime: 1.271s** |
 
 ### Bugs Caught During Testing
 1. `db.py` `init_db()` indentation error caught by `tests/test_db_and_ai.py` — immediately fixed and re-verified (6/6 pass).
 2. `tests/test_data_and_correlation.py` `FakeTicker` class-body shadowing caught on first run — fixed and re-verified (10/10 pass).
+3. `ui_components.py:1005` `KeyError: 'title'` (should be `metric['name']`) caught by `tests/test_tab_rendering.py` — immediately fixed and re-verified (8/8 pass).
 
 ---
 

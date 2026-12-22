@@ -123,18 +123,18 @@ def render_financials_tab(stored_data, symbol, info=None):
                     ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
-                            dbc.Button("📊", id="financial-health-load-btn",
+                            dbc.Button([html.Span("📊", **{"aria-hidden": "true"}), html.Span("Load Financial Health Analysis", className="visually-hidden")],
+                                       id="financial-health-load-btn",
                                        color="success", size="sm", outline=True,
-                                       title="Load Financial Health Analysis",
-                                       **{"aria-label": "Load Financial Health Analysis"}),
-                            dbc.Button("🗕", id="financial-health-minimize-btn",
+                                       title="Load Financial Health Analysis"),
+                            dbc.Button([html.Span("🗕", **{"aria-hidden": "true"}), html.Span("Minimize Financial Health Analysis", className="visually-hidden")],
+                                       id="financial-health-minimize-btn",
                                        color="warning", size="sm", outline=True,
-                                       title="Minimize", disabled=True,
-                                       **{"aria-label": "Minimize Financial Health Analysis"}),
-                            dbc.Button("❌", id="financial-health-close-btn",
+                                       title="Minimize", disabled=True),
+                            dbc.Button([html.Span("❌", **{"aria-hidden": "true"}), html.Span("Close Financial Health Analysis", className="visually-hidden")],
+                                       id="financial-health-close-btn",
                                        color="danger", size="sm", outline=True,
-                                       title="Close Analysis", disabled=True,
-                                       **{"aria-label": "Close Financial Health Analysis"})
+                                       title="Close Analysis", disabled=True)
                         ], size="sm")
                     ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                 ])
@@ -329,18 +329,18 @@ def render_analysis_tab(mtfa_data, summary_data, explanations_data):
                         ], xs=12, md=8),
                         dbc.Col([
                             dbc.ButtonGroup([
-                                dbc.Button("📊", id=f"{table['id']}-load-btn",
+                                dbc.Button([html.Span("📊", **{"aria-hidden": "true"}), html.Span(f"Load {table['name']}", className="visually-hidden")],
+                                           id=f"{table['id']}-load-btn",
                                            color="success", size="sm", outline=True,
-                                           title="Load Table",
-                                           **{"aria-label": f"Load {table['name']}"}),
-                                dbc.Button("🗕", id=f"{table['id']}-minimize-btn",
+                                           title="Load Table"),
+                                dbc.Button([html.Span("🗕", **{"aria-hidden": "true"}), html.Span(f"Minimize {table['name']}", className="visually-hidden")],
+                                           id=f"{table['id']}-minimize-btn",
                                            color="warning", size="sm", outline=True,
-                                           title="Minimize", disabled=True,
-                                           **{"aria-label": f"Minimize {table['name']}"}),
-                                dbc.Button("❌", id=f"{table['id']}-close-btn",
+                                           title="Minimize", disabled=True),
+                                dbc.Button([html.Span("❌", **{"aria-hidden": "true"}), html.Span(f"Close {table['name']}", className="visually-hidden")],
+                                           id=f"{table['id']}-close-btn",
                                            color="danger", size="sm", outline=True,
-                                           title="Close Table", disabled=True,
-                                           **{"aria-label": f"Close {table['name']}"})
+                                           title="Close Table", disabled=True)
                             ], size="sm")
                         ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                     ])
@@ -467,18 +467,18 @@ def render_charts_tab_optimized(data, indicators, rsi_fig):
                     ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
-                            dbc.Button("📊", id=f"{chart['id']}-load-btn",
+                            dbc.Button([html.Span("📊", **{"aria-hidden": "true"}), html.Span(f"Load {chart['name']}", className="visually-hidden")],
+                                       id=f"{chart['id']}-load-btn",
                                        color="success", size="sm", outline=True,
-                                       title="Load Chart",
-                                       **{"aria-label": f"Load {chart['name']}"}),
-                            dbc.Button("🗕", id=f"{chart['id']}-minimize-btn",
+                                       title="Load Chart"),
+                            dbc.Button([html.Span("🗕", **{"aria-hidden": "true"}), html.Span(f"Minimize {chart['name']}", className="visually-hidden")],
+                                       id=f"{chart['id']}-minimize-btn",
                                        color="warning", size="sm", outline=True,
-                                       title="Minimize", disabled=True,
-                                       **{"aria-label": f"Minimize {chart['name']}"}),
-                            dbc.Button("❌", id=f"{chart['id']}-close-btn",
+                                       title="Minimize", disabled=True),
+                            dbc.Button([html.Span("❌", **{"aria-hidden": "true"}), html.Span(f"Close {chart['name']}", className="visually-hidden")],
+                                       id=f"{chart['id']}-close-btn",
                                        color="danger", size="sm", outline=True,
-                                       title="Close Chart", disabled=True,
-                                       **{"aria-label": f"Close {chart['name']}"})
+                                       title="Close Chart", disabled=True)
                         ], size="sm")
                     ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                 ])
@@ -605,18 +605,18 @@ def render_candlestick_tab(candlestick_data):
                     ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
-                            dbc.Button("📊", id="candlestick-table-load-btn",
+                            dbc.Button([html.Span("📊", **{"aria-hidden": "true"}), html.Span("Load Candlestick Patterns Table", className="visually-hidden")],
+                                       id="candlestick-table-load-btn",
                                        color="success", size="sm", outline=True,
-                                       title="Load Pattern Table",
-                                       **{"aria-label": "Load Candlestick Patterns Table"}),
-                            dbc.Button("🗕", id="candlestick-table-minimize-btn",
+                                       title="Load Pattern Table"),
+                            dbc.Button([html.Span("🗕", **{"aria-hidden": "true"}), html.Span("Minimize Candlestick Patterns Table", className="visually-hidden")],
+                                       id="candlestick-table-minimize-btn",
                                        color="warning", size="sm", outline=True,
-                                       title="Minimize", disabled=True,
-                                       **{"aria-label": "Minimize Candlestick Patterns Table"}),
-                            dbc.Button("❌", id="candlestick-table-close-btn",
+                                       title="Minimize", disabled=True),
+                            dbc.Button([html.Span("❌", **{"aria-hidden": "true"}), html.Span("Close Candlestick Patterns Table", className="visually-hidden")],
+                                       id="candlestick-table-close-btn",
                                        color="danger", size="sm", outline=True,
-                                       title="Close Table", disabled=True,
-                                       **{"aria-label": "Close Candlestick Patterns Table"})
+                                       title="Close Table", disabled=True)
                         ], size="sm")
                     ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                 ])
@@ -728,18 +728,18 @@ def render_correlation_tab(stored_data, symbol):
                     ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
-                            dbc.Button("📊", id=f"{chart['id']}-load-btn",
+                            dbc.Button([html.Span("📊", **{"aria-hidden": "true"}), html.Span(f"Load {chart['name']}", className="visually-hidden")],
+                                       id=f"{chart['id']}-load-btn",
                                        color="success", size="sm", outline=True,
-                                       title="Load Chart",
-                                       **{"aria-label": f"Load {chart['name']}"}),
-                            dbc.Button("🗕", id=f"{chart['id']}-minimize-btn",
+                                       title="Load Chart"),
+                            dbc.Button([html.Span("🗕", **{"aria-hidden": "true"}), html.Span(f"Minimize {chart['name']}", className="visually-hidden")],
+                                       id=f"{chart['id']}-minimize-btn",
                                        color="warning", size="sm", outline=True,
-                                       title="Minimize", disabled=True,
-                                       **{"aria-label": f"Minimize {chart['name']}"}),
-                            dbc.Button("❌", id=f"{chart['id']}-close-btn",
+                                       title="Minimize", disabled=True),
+                            dbc.Button([html.Span("❌", **{"aria-hidden": "true"}), html.Span(f"Close {chart['name']}", className="visually-hidden")],
+                                       id=f"{chart['id']}-close-btn",
                                        color="danger", size="sm", outline=True,
-                                       title="Close Chart", disabled=True,
-                                       **{"aria-label": f"Close {chart['name']}"})
+                                       title="Close Chart", disabled=True)
                         ], size="sm")
                     ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                 ])
@@ -922,16 +922,16 @@ def render_correlation_tab(stored_data, symbol):
                     ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
-                            dbc.Button("📑", id="load-key-interpretations-btn", color="success", size="sm", outline=True,
-                                       title="Load Interpretations",
-                                       **{"aria-label": "Load Key Interpretations"}),
-                            dbc.Button("🗕", id="minimize-key-interpretations-btn", color="warning", size="sm",
+                            dbc.Button([html.Span("📑", **{"aria-hidden": "true"}), html.Span("Load Key Interpretations", className="visually-hidden")],
+                                       id="load-key-interpretations-btn", color="success", size="sm", outline=True,
+                                       title="Load Interpretations"),
+                            dbc.Button([html.Span("🗕", **{"aria-hidden": "true"}), html.Span("Minimize Key Interpretations", className="visually-hidden")],
+                                       id="minimize-key-interpretations-btn", color="warning", size="sm",
                                        outline=True,
-                                       title="Minimize", disabled=True,
-                                       **{"aria-label": "Minimize Key Interpretations"}),
-                            dbc.Button("❌", id="close-key-interpretations-btn", color="danger", size="sm", outline=True,
-                                       title="Close", disabled=True,
-                                       **{"aria-label": "Close Key Interpretations"})
+                                       title="Minimize", disabled=True),
+                            dbc.Button([html.Span("❌", **{"aria-hidden": "true"}), html.Span("Close Key Interpretations", className="visually-hidden")],
+                                       id="close-key-interpretations-btn", color="danger", size="sm", outline=True,
+                                       title="Close", disabled=True)
                         ], size="sm")
                     ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                 ])

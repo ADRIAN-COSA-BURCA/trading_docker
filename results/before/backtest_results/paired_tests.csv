@@ -1,0 +1,13 @@
+Comparison,Band,Common calls,Combined acc %,Daily acc %,Only Combined right,Only other right,McNemar exact p,Weekly acc %,Monthly acc %,Always-UP acc %
+Combined vs Daily,0.0,5089,53.72,52.11,563,481,0.0121,,,
+Combined vs Weekly,0.0,5092,53.69,,211,184,0.1907,53.16,,
+Combined vs Monthly,0.0,5097,53.7,,422,452,0.3266,,54.29,
+Combined vs Always-UP,0.0,5097,53.7,,593,676,0.0213,,,55.33
+Combined vs Daily,0.25,4300,53.81,52.26,364,297,0.0102,,,
+Combined vs Weekly,0.25,4320,53.68,,57,53,0.775,53.59,,
+Combined vs Monthly,0.25,4305,54.24,,262,293,0.2028,,54.96,
+Combined vs Always-UP,0.25,4673,53.93,,504,575,0.033,,,55.45
+Combined vs Daily,0.5,3319,54.35,53.09,206,164,0.0329,,,
+Combined vs Weekly,0.5,3588,53.62,,16,9,0.2295,53.43,,
+Combined vs Monthly,0.5,3465,54.29,,102,121,0.228,,54.83,
+Combined vs Always-UP,0.5,4170,53.91,,409,472,0.0367,,,55.42

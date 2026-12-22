@@ -1002,7 +1002,7 @@ def create_financial_cards_section(financial_data, period_type='annual'):
                     n_clicks=None,
                     role="button",
                     tabIndex=0,
-                    **{"aria-label": f"View detailed {metric['title']} chart"},
+                    **{"aria-label": f"View detailed {metric['name']} chart"},
                     style={
                         "height": "100%",
                         "cursor": "pointer",
