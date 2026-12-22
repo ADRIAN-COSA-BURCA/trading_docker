@@ -1,0 +1,5 @@
+Local Synthetic Performance Benchmark (250 OHLCV bars, 10 warm runs)
+Cold (first Numba JIT call, indicators+scoring): 452.8 ms
+Indicators (ms): mean=27.37, median=26.77, min=25.65, max=31.24
+Scoring (ms):    mean=20.96, median=20.48, min=19.33, max=24.31
+NOTE: Excludes live yFinance and OpenAI network latency (logged at runtime to logs/timing.csv).

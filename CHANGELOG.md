@@ -20,3 +20,8 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 - **Changed:** `analysis_callbacks.py` now computes timeframe alignment deterministically via `scoring.compute_timeframe_alignment(scores, midpoint=5.0, neutral_band=0.25)` so mixed midpoint cases (e.g., 4.90 / 5.08 / 5.33) cannot be labeled "aligned". Added `generate_structured_insights()` in `ai_engine.py` (JSON claims with graceful text fallback). Created `ai_audit.py` and `tests/test_ai_audit.py`.
 - **Evidence:** `results/after/ai_audit_results.csv` and `results/after/ai_audit_summary.txt` (generated via `--offline-demo`; `--live` ready for host OpenAI key).
 - **Finding addressed:** Section 4/5.12 (AI alignment inconsistency & unverifiable free-text output).
+
+## Task 4 — Performance, Timing Logs & Rate-Limit Protection
+- **Changed:** Added thread-safe 300s TTL cache and exponential back-off (`_with_rate_limit_backoff`) on HTTP 429/rate-limit errors in `data_fetchers.fetch_data`. Added per-stage timing CSV logger (`logs/timing.csv`) for `analysis_core` and `ai_insights` in `analysis_callbacks.py` (AI insights already load in a separate callback with `dbc.Spinner`). Added `logs/` to `.gitignore` and `.dockerignore`.
+- **Evidence:** 10-run local synthetic benchmark saved to `results/after/timing_summary.txt`.
+- **Findings addressed:** Section 4/5.10 (initial analysis latency & yFinance rate-limit risk).

@@ -221,15 +221,57 @@ def calculate_price_change(data):
 
     return round(current_price, 2), round(change_percent, 2), is_market_open
 
-# Fetch OHLCV data
+# Thread-safe TTL cache and HTTP 429 exponential back-off for yFinance calls
+_YF_CACHE_TTL = 300  # seconds
+_yf_ttl_cache: Dict[Tuple[str, str], Tuple[float, pd.DataFrame]] = {}
+_yf_cache_lock = threading.Lock()
+
+
+def _with_rate_limit_backoff(fn, max_retries=3, base_delay=0.5):
+    """Execute a yFinance call with exponential back-off on HTTP 429 / rate limits."""
+    last_err = None
+    for attempt in range(max_retries):
+        try:
+            return fn()
+        except Exception as e:
+            last_err = e
+            msg = str(e).lower()
+            if "429" in msg or "too many requests" in msg or "rate limit" in msg:
+                delay = base_delay * (2 ** attempt)
+                time.sleep(delay)
+                continue
+            raise
+    if last_err is not None:
+        raise last_err
+
+
+# Fetch OHLCV data (unadjusted for technical indicator/candlestick consistency;
+# correlation analysis separately uses auto_adjust=True for total-return co-movement).
 def fetch_data(symbol, period):
-    data = yf.download(symbol, period=period, progress=False, group_by='ticker', auto_adjust=False)
+    cache_key = (str(symbol).upper(), str(period))
+    now = time.time()
+    with _yf_cache_lock:
+        cached = _yf_ttl_cache.get(cache_key)
+        if cached and (now - cached[0]) < _YF_CACHE_TTL:
+            return cached[1].copy()
+
+    def _download():
+        return yf.download(symbol, period=period, progress=False, group_by='ticker', auto_adjust=False)
+
+    data = _with_rate_limit_backoff(_download)
     if isinstance(data.columns, pd.MultiIndex):
         try:
             data = data[symbol]
         except KeyError:
             data = data.stack(level=0).rename_axis(['Date', 'Price']).reset_index()
             data = data.pivot(index='Date', columns='Price', values='Close')
+
+    if data is not None and not data.empty:
+        with _yf_cache_lock:
+            if len(_yf_ttl_cache) >= 128:
+                oldest = min(_yf_ttl_cache, key=lambda k: _yf_ttl_cache[k][0])
+                _yf_ttl_cache.pop(oldest, None)
+            _yf_ttl_cache[cache_key] = (time.time(), data.copy())
     return data
 
 # Intraday data fetching for shorter timeframes

@@ -5,6 +5,8 @@ from dash import html, Input, Output, State
 import dash_bootstrap_components as dbc
 import logging
 import pandas as pd
+import csv
+import os
 import threading
 import time
 from datetime import datetime, timezone
@@ -30,6 +32,25 @@ _AI_CACHE_TTL_SECONDS = 900  # 15 minutes
 _AI_CACHE_MAX_SIZE = 128
 _ai_insights_cache = {}
 _ai_cache_lock = threading.Lock()
+
+
+_TIMING_LOG_PATH = os.path.join("logs", "timing.csv")
+_timing_lock = threading.Lock()
+
+
+def _log_timing(symbol, stage, duration_ms):
+    """Append per-stage latency measurement to logs/timing.csv."""
+    try:
+        os.makedirs("logs", exist_ok=True)
+        with _timing_lock:
+            write_header = not os.path.exists(_TIMING_LOG_PATH)
+            with open(_TIMING_LOG_PATH, "a", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                if write_header:
+                    writer.writerow(["timestamp_utc", "symbol", "stage", "duration_ms"])
+                writer.writerow([datetime.now(timezone.utc).isoformat(), symbol, stage, round(duration_ms, 2)])
+    except Exception:
+        pass
 
 
 def _get_cached_ai_insights(cache_key):
@@ -99,7 +120,9 @@ def register_analysis_callbacks(app):
         is_uk = is_uk_stock(symbol)
         print(f"🌍 Stock type detected: {'UK 🇬🇧' if is_uk else 'US 🇺🇸'} for {symbol}")
 
+        _t_total0 = time.perf_counter()
         result = perform_analysis(symbol.upper(), period)
+        _log_timing(symbol.upper(), "analysis_core", (time.perf_counter() - _t_total0) * 1000)
 
         if len(result) >= 13 and result[0] is None and hasattr(result[-1], '_namespace'):
             error_content = result[-1]
@@ -379,6 +402,7 @@ def register_analysis_callbacks(app):
                 style={'color': '#FFFFFF', 'paddingLeft': '18px'}
             )
 
+        _t_ai0 = time.perf_counter()
         try:
             facts = _compute_technical_facts(stored_data, symbol)
             bullets = ai_engine.generate_stock_insights(symbol, facts)
@@ -389,6 +413,8 @@ def register_analysis_callbacks(app):
         except Exception as e:
             logger.error("AI insights callback failed for %s: %s", symbol, e)
             return dbc.Alert("AI insights are temporarily unavailable. Please try again later.", color="warning")
+        finally:
+            _log_timing(symbol.upper(), "ai_insights", (time.perf_counter() - _t_ai0) * 1000)
 
         return html.Ul(
             [html.Li(b, style={'marginBottom': '6px'}) for b in bullets],

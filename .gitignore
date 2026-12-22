@@ -24,6 +24,7 @@ trading_data.db
 
 # Logs
 *.log
+logs/
 
 # OS-specific
 Thumbs.db
