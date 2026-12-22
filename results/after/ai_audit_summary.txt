@@ -1,0 +1,6 @@
+AI Output Audit Summary (mode=offline-demo, outputs=30, claims=90)
+- consistent:   90 (100.0%)
+- inconsistent: 0 (0.0%)
+- unverifiable: 0 (0.0%)
+Tolerance: +/-0.01 percentage points
+NOTE: Generated in deterministic --offline-demo mode (no live OpenAI API calls). Run with --live on host to audit live gpt-4o-mini outputs.

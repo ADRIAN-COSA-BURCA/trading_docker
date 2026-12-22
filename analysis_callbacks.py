@@ -503,11 +503,12 @@ def register_analysis_callbacks(app):
             mtfa = stored_data.get('mtfa_data') or {}
             scores = {tf: v.get('Score') for tf, v in mtfa.items() if v.get('Score') is not None}
             if scores:
-                values = list(scores.values())
+                from scoring import compute_timeframe_alignment
+                alignment_info = compute_timeframe_alignment(scores, midpoint=5.0, neutral_band=0.25)
                 facts['mtfa_scores'] = scores
-                facts['mtfa_alignment'] = (
-                    'aligned' if (max(values) - min(values)) <= 1.5 else 'diverging'
-                )
+                facts['mtfa_alignment'] = alignment_info['alignment']
+                facts['mtfa_alignment_summary'] = alignment_info['summary']
+                facts['mtfa_timeframe_labels'] = alignment_info['labels']
 
             intrinsic = stored_data.get('intrinsic_value')
             if intrinsic and current_price:

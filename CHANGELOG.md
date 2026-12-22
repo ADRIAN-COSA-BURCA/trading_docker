@@ -15,3 +15,8 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 - **Changed:** Extracted `scoring.py` as the single source of truth for `WEIGHTS`, `INDICATOR_NAMES`, `compute_technical_scores`, and `compute_timeframe_alignment`; refactored both `analysis_controller.py` and `backtest_rq1.py` to import it.
 - **Enhanced `backtest_rq1.py`:** Added `--adjusted`, `--universe wide` (35 US/UK equities with explicit survivorship-bias note), `--walk-forward` + `--holdout-months`, comparators (`Always-UP`, `Random (seed=42)`, `SMA-50 Rule`), Holm-Bonferroni correction, week-block bootstrap 95% CIs, and `trial_log.csv`. Added causality `--verify` regression test in `tests/test_scoring.py`.
 - **Findings addressed:** Section 5.2 (duplicated scoring logic), Section 4 (back-test methodology & bias controls).
+
+## Task 3 — Automated AI-Output Audit & Code-Computed Alignment
+- **Changed:** `analysis_callbacks.py` now computes timeframe alignment deterministically via `scoring.compute_timeframe_alignment(scores, midpoint=5.0, neutral_band=0.25)` so mixed midpoint cases (e.g., 4.90 / 5.08 / 5.33) cannot be labeled "aligned". Added `generate_structured_insights()` in `ai_engine.py` (JSON claims with graceful text fallback). Created `ai_audit.py` and `tests/test_ai_audit.py`.
+- **Evidence:** `results/after/ai_audit_results.csv` and `results/after/ai_audit_summary.txt` (generated via `--offline-demo`; `--live` ready for host OpenAI key).
+- **Finding addressed:** Section 4/5.12 (AI alignment inconsistency & unverifiable free-text output).

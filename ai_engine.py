@@ -238,6 +238,47 @@ def _build_prompt(symbol: str, facts: Dict[str, Any]) -> str:
     
 
 
+def generate_structured_insights(symbol: str, facts: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Request structured JSON claims from OpenAI so numeric claims can be audited
+    programmatically. Falls back cleanly to plain-text bullets if the model
+    returns non-JSON output or errors.
+    """
+    import json as _json
+
+    if not symbol:
+        return {"claims": [], "bullets": ["No stock symbol provided."]}
+
+    client = _get_client()
+    if client is None:
+        return {"claims": [], "bullets": ["AI insights unavailable: missing API key configuration."]}
+
+    base_prompt = _build_prompt(symbol, facts or {})
+    json_prompt = (
+        base_prompt
+        + "\n\nReturn ONLY a JSON object of the form:\n"
+        '{"claims": [{"type": "price_range|alignment|indicator_value|news", '
+        '"numbers": [numeric_values_used], "text": "single concise factual sentence"}]}'
+    )
+    try:
+        response = client.chat.completions.create(
+            model=MODEL_NAME,
+            messages=[{"role": "user", "content": json_prompt}],
+            temperature=0.2,
+            max_tokens=600,
+            response_format={"type": "json_object"},
+        )
+        raw = getattr(response.choices[0].message, "content", None) or ""
+        parsed = _json.loads(raw)
+        claims = parsed.get("claims", []) if isinstance(parsed, dict) else []
+        texts = [c.get("text", "").strip() for c in claims if isinstance(c, dict) and c.get("text")]
+        texts = _sanitize_bullets(texts)
+        return {"claims": claims, "bullets": _truncate(texts, 8) or ["No insights could be generated from the available data."]}
+    except Exception as e:
+        logger.warning("Structured JSON AI call failed for %s (%s); falling back to text mode.", symbol, e)
+        return {"claims": [], "bullets": generate_stock_insights(symbol, facts)}
+
+
 def generate_stock_insights(symbol: str, facts: Dict[str, Any]) -> List[str]:
     """
     Generate 4-8 neutral, fact-grounded bullets for a stock.
