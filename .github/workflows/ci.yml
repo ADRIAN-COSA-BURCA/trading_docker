@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  test-and-docker:
+    runs-on: ubuntu-latest
+    env:
+      NUMBA_CACHE_DIR: /tmp/numba_cache
+      TRADING_DB_PATH: /tmp/ci_trading_data.db
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run pytest with coverage
+        run: |
+          mkdir -p results/after
+          pytest --cov=. --cov-report=term-missing --cov-report=xml:results/after/coverage.xml | tee results/after/pytest_ci.txt
+
+      - name: Run bandit security scan
+        run: |
+          bandit -r . -x ./tests -ll || true
+
+      - name: Build Docker image on Linux
+        run: docker build -t trading-app:ci .
+
+      - name: Smoke-test Linux container on port 8080
+        run: |
+          docker run -d --name trading-ci -p 8080:8080 \
+            -e TRADING_DB_PATH=/app/data/trading_data.db \
+            trading-app:ci
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8080/ > /dev/null; then
+              echo "Container responded HTTP 200 on attempt $i"
+              break
+            fi
+            sleep 2
+          done
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/)
+          echo "HTTP_STATUS=$STATUS"
+          test "$STATUS" -eq 200
+          docker logs trading-ci | tail -n 30
+          docker rm -f trading-ci
