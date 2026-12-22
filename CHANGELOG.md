@@ -42,3 +42,7 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 ## Task 8 — Continuous Integration
 - **Changed:** Added `.github/workflows/ci.yml` running Python 3.13 setup, `pytest --cov=.` (XML + text report), `bandit -r . -x ./tests -ll`, Linux `docker build`, and container HTTP 200 smoke test on port 8080.
 - **Finding addressed:** Section 4 (no CI / Linux deployment evidence).
+
+## Hotfix — Dockerfile `pip install` Resilience
+- **Changed:** Added `# syntax=docker/dockerfile:1` and switched the `builder` stage in `Dockerfile` to a BuildKit cache mount (`--mount=type=cache,target=/root/.cache/pip`) with `--retries 10 --timeout 120 --prefer-binary` and a 3-attempt automatic retry loop (keeping the final `runtime` stage slim and unchanged).
+- **Why:** Prevents transient mid-stream TLS drops (`ssl.SSLError: [SSL: RECORD_LAYER_FAILURE]`) during `pip install` from aborting `start.bat` and discarding already-downloaded wheels.

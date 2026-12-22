@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # Multi-stage hardened build (no build-essential in final image, non-root user)
 FROM python:3.13-slim AS builder
 
@@ -8,9 +9,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir --upgrade pip \
-    && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -m venv /opt/venv \
+    && /opt/venv/bin/pip install --retries 10 --timeout 120 --upgrade pip \
+    && ( \
+        /opt/venv/bin/pip install --retries 10 --timeout 120 --prefer-binary -r requirements.txt \
+        || (sleep 5 && /opt/venv/bin/pip install --retries 10 --timeout 120 --prefer-binary -r requirements.txt) \
+        || (sleep 10 && /opt/venv/bin/pip install --retries 10 --timeout 120 --prefer-binary -r requirements.txt) \
+    )
 
 FROM python:3.13-slim AS runtime
 
