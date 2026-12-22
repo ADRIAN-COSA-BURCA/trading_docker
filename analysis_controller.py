@@ -7,18 +7,11 @@ from dash import html
 import dash_bootstrap_components as dbc
 from datetime import datetime, timedelta
 
-from divergence import detect_all_divergences
 from candlestick_logic import identify_candlestick_patterns, generate_enhanced_pattern_table
 from charts import create_rsi_chart
 from data_fetchers import fetch_data, calculate_price_change
 from data_processors import ensure_float_columns, calculate_all_indicators, get_fibonacci_table_row
-from analysis_engine import (
-    analyze_golden_death_cross, analyze_ema, analyze_ichimoku,
-    analyze_bollinger_bands, analyze_rsi, analyze_macd,
-    analyze_price_trend, analyze_aroon, analyze_mfi,
-    analyze_stochastic, analyze_support_resistance,
-    analyze_atr, analyze_choppiness, adaptive_scoring_with_chop
-)
+from scoring import compute_technical_scores
 
 
 
@@ -166,39 +159,9 @@ def perform_analysis(symbol, period):
                 technical_details=str(indicator_error)
             )
 
-        # Static Balanced Weights
-        weights_dict = {
-            'Golden/Death Cross': 0.052,
-            'EMA': 0.190,
-            'Ichimoku': 0.147,
-            'MACD': 0.113,
-            'Support/Resistance': 0.103,
-            'Bollinger Bands': 0.079,
-            'RSI': 0.061,
-            'Price Trend': 0.052,
-            'Choppiness Index': 0.065,
-            'Aroon': 0.035,
-            'MFI': 0.017,
-            'Stochastic': 0.017,
-            'ATR': 0.045,
-            'RSI Divergence': 0.036
-        }
-
-        # Indicator Score Calculation with error handling
+        # Shared Technical Scoring (single source of truth in scoring.py)
         try:
-            golden_death_score, gd_explain = analyze_golden_death_cross(data)
-            ema_score, ema_explain = analyze_ema(indicators, data)
-            ichimoku_score, ichimoku_explain = analyze_ichimoku(indicators, data)
-            bollinger_score, bollinger_explain = analyze_bollinger_bands(data, indicators)
-            rsi_score, rsi_explain = analyze_rsi(indicators, data)
-            macd_score, macd_explain = analyze_macd(indicators)
-            price_trend_score, price_explain = analyze_price_trend(data)
-            aroon_score, aroon_explain = analyze_aroon(indicators)
-            mfi_score, mfi_explain = analyze_mfi(indicators)
-            stoch_score, stoch_explain = analyze_stochastic(indicators)
-            support_res_score, supres_val, supres_explain = analyze_support_resistance(data)
-            atr_score, atr_explain = analyze_atr(indicators)
-            chop_score, chop_explain = analyze_choppiness(indicators)
+            scoring_result = compute_technical_scores(data, indicators, use_adaptive=True)
         except Exception as analysis_error:
             return create_analysis_error_response(
                 "Analysis Calculation Error",
@@ -206,74 +169,13 @@ def perform_analysis(symbol, period):
                 technical_details=str(analysis_error)
             )
 
-        # Divergence Detection with error handling
-        try:
-            divergence_data = pd.DataFrame(index=data.index)
-            divergence_data['Close'] = data['Close']
-            divergence_data['RSI_14'] = indicators['RSI_14']
-            divergence_data = divergence_data.dropna()
-
-            all_divergences = detect_all_divergences(divergence_data, lookback=0, order=5)
-
-            # Update scoring and explanation based on the most recent divergence
-            div_score = 0
-            div_explain = f"No RSI divergence detected in the last {len(data)} bars."
-            if all_divergences:
-                latest_divergence = all_divergences[-1]
-                div_explain = f"{len(all_divergences)} divergences found. Latest is {latest_divergence['divergence_type']}."
-                if latest_divergence['divergence_type'] == 'Bullish':
-                    div_score = 1
-                elif latest_divergence['divergence_type'] == 'Bearish':
-                    div_score = -1
-        except Exception:
-            div_score = 0
-            div_explain = "Divergence analysis unavailable."
-            all_divergences = []
-
-        # Aggregated Scoring
-        indicator_names = [
-            "Golden/Death Cross", "EMA", "Ichimoku", "Bollinger Bands",
-            "RSI", "MACD", "Price Trend", "Aroon", "MFI", "Stochastic",
-            "Support/Resistance", "ATR", "RSI Divergence", "Choppiness Index"
-        ]
-
-        scores = [
-            golden_death_score, ema_score, ichimoku_score, bollinger_score,
-            rsi_score, macd_score, price_trend_score, aroon_score,
-            mfi_score, stoch_score, support_res_score, atr_score, div_score, chop_score
-        ]
-
-        weights_dict = adaptive_scoring_with_chop(indicators, scores, weights_dict)
-        weights = [weights_dict[k] for k in indicator_names]
-        contributions = [round(s * w, 2) for s, w in zip(scores, weights)]
-        total_score = round(sum(contributions), 2)
-
-        # Group-Based Amplification Strategy
-        try:
-            bull_flags = sum([
-                indicators['EMA_short'].iloc[-1] > indicators['EMA_long'].iloc[-1] and
-                indicators['EMA_short'].iloc[-1] - indicators['EMA_short'].iloc[-8] > 0,
-                indicators['MACD'].iloc[-1] > indicators['MACDs'].iloc[-1],
-                data['Close'].iloc[-1] > max(indicators['ICHIMOKU_SPANA'].iloc[-1],
-                                             indicators['ICHIMOKU_SPANB'].iloc[-1]),
-                indicators['AROONU_25'].iloc[-1] > 70 and indicators['AROOND_25'].iloc[-1] < 30
-            ])
-
-            bear_flags = sum([
-                indicators['EMA_short'].iloc[-1] < indicators['EMA_long'].iloc[-1] and
-                indicators['EMA_short'].iloc[-1] - indicators['EMA_short'].iloc[-8] < 0,
-                indicators['MACD'].iloc[-1] < indicators['MACDs'].iloc[-1],
-                data['Close'].iloc[-1] < min(indicators['ICHIMOKU_SPANA'].iloc[-1],
-                                             indicators['ICHIMOKU_SPANB'].iloc[-1]),
-                indicators['AROONU_25'].iloc[-1] < 30 and indicators['AROOND_25'].iloc[-1] > 70
-            ])
-
-            if bull_flags >= 3:
-                total_score = min(10.0, round(total_score * 1.15, 2))
-            elif bear_flags >= 3:
-                total_score = max(0.0, round(total_score * 0.85, 2))
-        except Exception:
-            pass  # Skip amplification if there's an error
+        indicator_names = scoring_result['indicator_names']
+        scores = scoring_result['scores']
+        weights = scoring_result['weights']
+        contributions = scoring_result['contributions']
+        total_score = scoring_result['total_score']
+        all_divergences = scoring_result['all_divergences']
+        expl_map = scoring_result['explanations']
 
         # Summary Table Creation
         summary_data = []
@@ -293,20 +195,8 @@ def perform_analysis(symbol, period):
 
         # Explanation Texts
         explanations_data = [
-            {'Indicator': 'Golden/Death Cross', 'Explanation': gd_explain},
-            {'Indicator': 'EMA', 'Explanation': ema_explain},
-            {'Indicator': 'Ichimoku', 'Explanation': ichimoku_explain},
-            {'Indicator': 'Bollinger Bands', 'Explanation': bollinger_explain},
-            {'Indicator': 'RSI', 'Explanation': rsi_explain},
-            {'Indicator': 'MACD', 'Explanation': macd_explain},
-            {'Indicator': 'Price Trend', 'Explanation': price_explain},
-            {'Indicator': 'Aroon', 'Explanation': aroon_explain},
-            {'Indicator': 'MFI', 'Explanation': mfi_explain},
-            {'Indicator': 'Stochastic', 'Explanation': stoch_explain},
-            {'Indicator': 'Support/Resistance', 'Explanation': supres_explain},
-            {'Indicator': 'ATR', 'Explanation': atr_explain},
-            {'Indicator': 'RSI Divergence', 'Explanation': div_explain},
-            {'Indicator': 'Choppiness Index', 'Explanation': chop_explain}
+            {'Indicator': name, 'Explanation': expl_map.get(name, '')}
+            for name in indicator_names
         ]
 
         # Add Fibonacci row

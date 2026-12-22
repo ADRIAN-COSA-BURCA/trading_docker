@@ -71,6 +71,13 @@ class TestScoringAndIndicators(unittest.TestCase):
         ind_high = pd.DataFrame({"RSI_14": [75.0]})
         self.assertEqual(analysis_engine.analyze_rsi(ind_high, pd.DataFrame())[0], 2)
 
+    def test_shared_scoring_and_no_lookahead_causality(self):
+        import backtest_rq1
+        daily = backtest_rq1.synthetic("SYN", "2022-01-01", "2024-06-30", seed=7)
+        frames = backtest_rq1.build_frames(daily)
+        dates = backtest_rq1.decision_dates(daily, pd.Timestamp("2023-06-01"), pd.Timestamp("2024-05-01"))
+        self.assertTrue(backtest_rq1.verify_causality("SYN", daily, frames, dates, n=2))
+
 
 if __name__ == "__main__":
     unittest.main()

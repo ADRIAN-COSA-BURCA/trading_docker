@@ -1,58 +1,44 @@
 """
-backtest_rq1.py  -  Stand-alone back-test for RQ1 (does NOT modify or import the Dash app).
+backtest_rq1.py  -  Stand-alone back-test of multi-timeframe scoring.
 
-Question tested
-    Does combining Daily, Weekly and Monthly technical scores give higher five-day
-    directional accuracy than any single timeframe, for a fixed sample of stocks
-    over a fixed historical window?
+Reuses the shared scoring module (scoring.py) and indicator maths
+(data_processors.calculate_all_indicators) so live and evaluated scoring
+cannot drift apart.
 
-How it reuses the application
-    The indicator maths (data_processors.calculate_all_indicators), the 13 analysis
-    functions (analysis_engine) and the RSI-divergence detector are imported unchanged.
-    The scoring block replicates analysis_controller.perform_analysis: weights, RSI
-    divergence score, bull/bear amplification (x1.15 / x0.85).
-
-Method (fixed BEFORE looking at results)
-    * Decision dates : last trading day of each week -> forward windows do not overlap.
-    * Daily score    : daily bars up to the decision date.
-    * Weekly score   : completed weekly bars (W-FRI) up to the decision date.
-    * Monthly score  : completed monthly bars up to the decision date.
-    * Combined score : equal-weight mean of the three scores (pre-specified rule).
-    * Prediction     : UP if score > 5 (neutral mid-point), DOWN if score < 5.
-                       Optional neutral band: no call if |score - 5| <= band.
-    * Outcome        : sign of the close-to-close return over the next HORIZON trading days.
-    * No look-ahead  : each score uses only bars completed on or before the decision date.
-      Indicators are causal, so they are computed once and sliced; --verify proves this
-      by recomputing on truncated data for a few dates.
-
-Run
-    python backtest_rq1.py --verify
-    python backtest_rq1.py --synthetic --max-tickers 2 --test-start 2022-01-01   (pipeline check only)
+Survivorship bias note:
+    Even the wider 30+ stock universe consists of listed equities available in
+    yFinance today and therefore retains survivorship bias; delisted or
+    bankrupt names are not included. Results must be interpreted with this
+    limitation explicitly disclosed.
 """
 import argparse
+import csv
 import math
 import sys
 import time
-import warnings
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-warnings.filterwarnings("ignore")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from data_processors import calculate_all_indicators, ensure_float_columns
-from divergence import detect_all_divergences
-from analysis_engine import (
-    analyze_golden_death_cross, analyze_ema, analyze_ichimoku, analyze_bollinger_bands,
-    analyze_rsi, analyze_macd, analyze_price_trend, analyze_aroon, analyze_mfi,
-    analyze_stochastic, analyze_support_resistance, analyze_atr, analyze_choppiness,
-    adaptive_scoring_with_chop,
-)
+from scoring import INDICATOR_NAMES, WEIGHTS, compute_technical_scores
 
 # --------------------------------------------------------------------------- config
 TICKERS = ["AAPL", "MSFT", "NVDA", "JPM", "XOM", "JNJ", "PG", "HD", "HSBA.L", "BP.L"]
+WIDE_TICKERS = [
+    # US large & mid-cap across sectors (incl. drawdowns)
+    "AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "INTC", "PYPL",
+    "JPM", "BAC", "C", "WFC",
+    "XOM", "CVX", "SLB",
+    "JNJ", "PFE", "MRK", "BMY",
+    "PG", "KO", "HD", "NKE", "BA", "DIS", "T",
+    # UK FTSE 100 / 250 (.L)
+    "HSBA.L", "BP.L", "SHEL.L", "AZN.L", "ULVR.L", "VOD.L", "BARC.L", "LLOY.L", "TSCO.L",
+]
 DOWNLOAD_START = "2000-01-01"
 TEST_START = "2017-01-01"
 TEST_END = "2026-10-30"
@@ -61,25 +47,16 @@ LOOKBACK_BARS = 300
 MIN_BARS = 60
 BANDS = [0.0, 0.25, 0.5]
 SCORE_COLS = ["Daily", "Weekly", "Monthly", "Combined"]
-
-WEIGHTS = {
-    "Golden/Death Cross": 0.052, "EMA": 0.190, "Ichimoku": 0.147, "MACD": 0.113,
-    "Support/Resistance": 0.103, "Bollinger Bands": 0.079, "RSI": 0.061, "Price Trend": 0.052,
-    "Choppiness Index": 0.065, "Aroon": 0.035, "MFI": 0.017, "Stochastic": 0.017,
-    "ATR": 0.045, "RSI Divergence": 0.036,
-}
-NAMES = [
-    "Golden/Death Cross", "EMA", "Ichimoku", "Bollinger Bands", "RSI", "MACD", "Price Trend",
-    "Aroon", "MFI", "Stochastic", "Support/Resistance", "ATR", "RSI Divergence", "Choppiness Index",
-]
+NAMES = INDICATOR_NAMES
 OHLCV = {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
 USE_ADAPTIVE = False
+AUTO_ADJUST = False
 
 
 # --------------------------------------------------------------------------- data
-def download(symbol, start, end):
+def download(symbol, start, end, auto_adjust=False):
     import yfinance as yf
-    df = yf.download(symbol, start=start, end=end, progress=False, group_by="ticker", auto_adjust=False)
+    df = yf.download(symbol, start=start, end=end, progress=False, group_by="ticker", auto_adjust=auto_adjust)
     if isinstance(df.columns, pd.MultiIndex):
         df = df[symbol] if symbol in df.columns.get_level_values(0) else df.droplevel(-1, axis=1)
     return clean(df)
@@ -104,56 +81,9 @@ def synthetic(symbol, start, end, seed):
 
 # --------------------------------------------------------------------------- scoring
 def score_window(data, ind):
-    """Replicates analysis_controller.perform_analysis scoring for one window."""
-    s = {
-        "Golden/Death Cross": analyze_golden_death_cross(data)[0],
-        "EMA": analyze_ema(ind, data)[0],
-        "Ichimoku": analyze_ichimoku(ind, data)[0],
-        "Bollinger Bands": analyze_bollinger_bands(data, ind)[0],
-        "RSI": analyze_rsi(ind, data)[0],
-        "MACD": analyze_macd(ind)[0],
-        "Price Trend": analyze_price_trend(data)[0],
-        "Aroon": analyze_aroon(ind)[0],
-        "MFI": analyze_mfi(ind)[0],
-        "Stochastic": analyze_stochastic(ind)[0],
-        "Support/Resistance": analyze_support_resistance(data)[0],
-        "ATR": analyze_atr(ind)[0],
-        "Choppiness Index": analyze_choppiness(ind)[0],
-    }
-    try:
-        dv = pd.DataFrame(index=data.index)
-        dv["Close"] = data["Close"]
-        dv["RSI_14"] = ind["RSI_14"]
-        divs = detect_all_divergences(dv.dropna(), lookback=0, order=5)
-        s["RSI Divergence"] = 0 if not divs else (1 if divs[-1]["divergence_type"] == "Bullish" else -1)
-    except Exception:
-        s["RSI Divergence"] = 0
-    scores = [s[n] for n in NAMES]
-    weights = [WEIGHTS[n] for n in NAMES]
-    if USE_ADAPTIVE:
-        adj = adaptive_scoring_with_chop(ind, scores, dict(WEIGHTS))
-        weights = [adj[n] for n in NAMES]
-    total = round(sum(round(a * b, 2) for a, b in zip(scores, weights)), 2)
-    try:
-        last = lambda c: ind[c].iloc[-1]
-        bull = sum([
-            last("EMA_short") > last("EMA_long") and last("EMA_short") - ind["EMA_short"].iloc[-8] > 0,
-            last("MACD") > last("MACDs"),
-            data["Close"].iloc[-1] > max(last("ICHIMOKU_SPANA"), last("ICHIMOKU_SPANB")),
-            last("AROONU_25") > 70 and last("AROOND_25") < 30,
-        ])
-        bear = sum([
-            last("EMA_short") < last("EMA_long") and last("EMA_short") - ind["EMA_short"].iloc[-8] < 0,
-            last("MACD") < last("MACDs"),
-            data["Close"].iloc[-1] < min(last("ICHIMOKU_SPANA"), last("ICHIMOKU_SPANB")),
-            last("AROONU_25") < 30 and last("AROOND_25") > 70,
-        ])
-        if bull >= 3:
-            total = round(total * 1.15, 2)
-        elif bear >= 3:
-            total = round(total * 0.85, 2)
-    except Exception:
-        pass
+    """Uses shared scoring.compute_technical_scores (single source of truth)."""
+    res = compute_technical_scores(data, ind, use_adaptive=USE_ADAPTIVE)
+    total = res["total_score"]
     return None if pd.isna(total) else float(total), len(data) < 200
 
 
@@ -230,6 +160,70 @@ def accuracy_table(df, band):
     return pd.DataFrame(rows)
 
 
+def holm_bonferroni(p_values):
+    """Apply Holm-Bonferroni step-down correction to a list of p-values."""
+    m = len(p_values)
+    indexed = sorted(enumerate(p_values), key=lambda x: (1.0 if pd.isna(x[1]) else x[1]))
+    adjusted = [float("nan")] * m
+    running_max = 0.0
+    for rank, (orig_idx, p) in enumerate(indexed):
+        if pd.isna(p):
+            continue
+        adj = min(1.0, (m - rank) * float(p))
+        running_max = max(running_max, adj)
+        adjusted[orig_idx] = round(running_max, 4)
+    return adjusted
+
+
+def week_block_bootstrap_ci(df, col, band=0.0, n_boot=500, seed=42):
+    """Cluster-aware 95% CI via bootstrap resampling by decision date (week)."""
+    d = called(df, col, band)
+    if d.empty:
+        return (float("nan"), float("nan"))
+    hits = correct(d, col).astype(float)
+    by_week = hits.groupby(d["date"]).agg(["sum", "count"])
+    sums = by_week["sum"].values
+    cnts = by_week["count"].values
+    k = len(sums)
+    if k < 2:
+        return (float("nan"), float("nan"))
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, k, size=(n_boot, k))
+    boot_acc = sums[idx].sum(axis=1) / np.maximum(cnts[idx].sum(axis=1), 1)
+    lo, hi = np.percentile(boot_acc * 100.0, [2.5, 97.5])
+    return round(float(lo), 2), round(float(hi), 2)
+
+
+def log_trial(out_dir, record):
+    """Append trial metadata to trial_log.csv to prevent selective reporting."""
+    path = Path(out_dir) / "trial_log.csv"
+    exists = path.exists()
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(record.keys()))
+        if not exists:
+            writer.writeheader()
+        writer.writerow(record)
+
+
+def compute_comparators(df, seed=42):
+    """Compute Always-UP, Random (fixed seed), SMA-50 rule, and Buy-and-Hold stats."""
+    d = df[df["fwd_ret"] != 0].copy()
+    if d.empty:
+        return pd.DataFrame()
+    rng = np.random.default_rng(seed)
+    rand_up = rng.integers(0, 2, size=len(d)) == 1
+    actual_up = d["fwd_ret"] > 0
+    rows = [
+        {"Comparator": "Always-UP", "Accuracy %": round(100 * actual_up.mean(), 2), "Mean Fwd Ret %": round(100 * d["fwd_ret"].mean(), 4)},
+        {"Comparator": "Random (seed=42)", "Accuracy %": round(100 * (rand_up == actual_up).mean(), 2), "Mean Fwd Ret %": round(100 * d.loc[rand_up, "fwd_ret"].mean(), 4)},
+    ]
+    if "above_sma50" in d.columns:
+        sma_hit = (d["above_sma50"] == actual_up).mean()
+        sma_ret = d.loc[d["above_sma50"], "fwd_ret"].mean()
+        rows.append({"Comparator": "SMA-50 Rule", "Accuracy %": round(100 * sma_hit, 2), "Mean Fwd Ret %": round(100 * sma_ret, 4)})
+    return pd.DataFrame(rows)
+
+
 def paired_tests(df, band):
     from scipy.stats import binomtest
     rows = []
@@ -251,7 +245,9 @@ def paired_tests(df, band):
                  "Combined acc %": round(100 * a.mean(), 2) if len(d) else np.nan,
                  "Always-UP acc %": round(100 * up.mean(), 2) if len(d) else np.nan,
                  "Only Combined right": x, "Only other right": y, "McNemar exact p": round(p, 4)})
-    return pd.DataFrame(rows)
+    out_df = pd.DataFrame(rows)
+    out_df["Holm-Bonferroni p"] = holm_bonferroni(out_df["McNemar exact p"].tolist())
+    return out_df
 
 
 # --------------------------------------------------------------------------- causality check
@@ -279,22 +275,27 @@ def verify_causality(symbol, daily, frames, dates, n=3):
 
 # --------------------------------------------------------------------------- main
 def main():
-    global LOOKBACK_BARS, HORIZON, USE_ADAPTIVE
+    global LOOKBACK_BARS, HORIZON, USE_ADAPTIVE, AUTO_ADJUST
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tickers", nargs="*", default=TICKERS)
+    ap.add_argument("--tickers", nargs="*", default=None)
+    ap.add_argument("--universe", choices=["default", "wide"], default="default")
     ap.add_argument("--download-start", default=DOWNLOAD_START)
     ap.add_argument("--test-start", default=TEST_START)
     ap.add_argument("--test-end", default=TEST_END)
     ap.add_argument("--horizon", type=int, default=HORIZON)
     ap.add_argument("--lookback", type=int, default=LOOKBACK_BARS)
-    ap.add_argument("--adaptive", action="store_true", help="apply adaptive weights (not used by the app's displayed score)")
+    ap.add_argument("--holdout-months", type=int, default=18, help="final hold-out period reserved for single evaluation")
+    ap.add_argument("--walk-forward", action="store_true", help="report expanding walk-forward vs final hold-out split")
+    ap.add_argument("--adjusted", action="store_true", help="use dividend-adjusted OHLCV (auto_adjust=True)")
+    ap.add_argument("--adaptive", action="store_true", help="apply adaptive weights via scoring.py")
     ap.add_argument("--verify", action="store_true")
     ap.add_argument("--synthetic", action="store_true", help="random data, pipeline check ONLY")
     ap.add_argument("--max-tickers", type=int, default=None)
     ap.add_argument("--outdir", default="backtest_results")
     a = ap.parse_args()
-    LOOKBACK_BARS, HORIZON, USE_ADAPTIVE = a.lookback, a.horizon, a.adaptive
-    tickers = a.tickers[: a.max_tickers] if a.max_tickers else a.tickers
+    LOOKBACK_BARS, HORIZON, USE_ADAPTIVE, AUTO_ADJUST = a.lookback, a.horizon, a.adaptive, a.adjusted
+    base_tickers = a.tickers if a.tickers is not None else (WIDE_TICKERS if a.universe == "wide" else TICKERS)
+    tickers = base_tickers[: a.max_tickers] if a.max_tickers else base_tickers
     out = Path(a.outdir + ("_SYNTHETIC" if a.synthetic else ""))
     out.mkdir(exist_ok=True)
     if a.synthetic:
@@ -304,7 +305,7 @@ def main():
     t_start, t_end = pd.Timestamp(a.test_start), pd.Timestamp(a.test_end)
     for i, sym in enumerate(tickers):
         t0 = time.time()
-        daily = synthetic(sym, a.download_start, a.test_end, i) if a.synthetic else download(sym, a.download_start, a.test_end)
+        daily = synthetic(sym, a.download_start, a.test_end, i) if a.synthetic else download(sym, a.download_start, a.test_end, auto_adjust=AUTO_ADJUST)
         if len(daily) < 500:
             print(f"{sym}: insufficient data ({len(daily)} rows) - skipped")
             continue
@@ -313,6 +314,7 @@ def main():
         if a.verify and not a.synthetic or (a.verify and i == 0):
             verify_causality(sym, daily, frames, dates)
         close = daily["Close"].values
+        sma50 = daily["Close"].rolling(50).mean().values
         pos_map = {d: p for p, d in enumerate(daily.index)}
         used = 0
         for t in dates:
@@ -323,7 +325,9 @@ def main():
             if any(v is None or v[0] is None for v in res.values()):
                 continue
             sc = {k: v[0] for k, v in res.items()}
+            above_sma50 = bool(close[p] > sma50[p]) if np.isfinite(sma50[p]) else False
             rows.append({"symbol": sym, "date": t, **sc, "Combined": round(np.mean(list(sc.values())), 4),
+                         "above_sma50": above_sma50,
                          "fwd_ret": close[p + HORIZON] / close[p] - 1})
             diag.append({"symbol": sym, **{f"{k}_gd_neutral": v[1] for k, v in res.items()}})
             used += 1
@@ -339,16 +343,53 @@ def main():
     print("\nGolden/Death Cross neutral fallback (<200 bars in window), % of evaluations:\n", neutral.to_string())
 
     print(f"\nSample: {df['symbol'].nunique()} stocks, {len(df)} weekly decision points, "
-          f"{df['date'].min().date()} to {df['date'].max().date()}, horizon {HORIZON} trading days")
+          f"{df['date'].min().date()} to {df['date'].max().date()}, horizon {HORIZON} trading days, "
+          f"auto_adjust={AUTO_ADJUST}, adaptive={USE_ADAPTIVE}")
     print(f"Base rate of UP moves: {100 * (df['fwd_ret'] > 0).mean():.1f}%")
     acc = pd.concat([accuracy_table(df, b) for b in BANDS])
     pair = pd.concat([paired_tests(df, b) for b in BANDS])
     by_stock = pd.concat([accuracy_table(df[df.symbol == s], 0.0).assign(symbol=s) for s in df.symbol.unique()])
+    comparators = compute_comparators(df)
+
+    # Week-block bootstrap CIs for band 0.0
+    boot_rows = []
+    for col in SCORE_COLS:
+        blo, bhi = week_block_bootstrap_ci(df, col, band=0.0)
+        boot_rows.append({"Method": col, "Week-Block Boot 95% low": blo, "Week-Block Boot 95% high": bhi})
+    boot_df = pd.DataFrame(boot_rows)
+
     acc.to_csv(out / "accuracy_overall.csv", index=False)
     pair.to_csv(out / "paired_tests.csv", index=False)
     by_stock.to_csv(out / "accuracy_by_stock.csv", index=False)
+    comparators.to_csv(out / "comparators.csv", index=False)
+    boot_df.to_csv(out / "bootstrap_ci.csv", index=False)
+
+    if a.walk_forward:
+        cutoff = df["date"].max() - pd.DateOffset(months=a.holdout_months)
+        dev_df = df[df["date"] <= cutoff]
+        holdout_df = df[df["date"] > cutoff]
+        if not dev_df.empty:
+            accuracy_table(dev_df, 0.0).assign(Split="Walk-Forward Dev").to_csv(out / "walk_forward_dev.csv", index=False)
+        if not holdout_df.empty:
+            accuracy_table(holdout_df, 0.0).assign(Split="Hold-Out").to_csv(out / "holdout_results.csv", index=False)
+        print(f"\nWalk-forward cutoff: {cutoff.date()} (dev={len(dev_df)}, holdout={len(holdout_df)})")
+
+    log_trial(out, {
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "universe": a.universe,
+        "n_tickers": df["symbol"].nunique(),
+        "n_rows": len(df),
+        "auto_adjust": AUTO_ADJUST,
+        "adaptive": USE_ADAPTIVE,
+        "horizon": HORIZON,
+        "lookback": LOOKBACK_BARS,
+        "synthetic": a.synthetic,
+    })
+
     print("\nOVERALL ACCURACY\n", acc.to_string(index=False))
-    print("\nPAIRED TESTS (McNemar exact)\n", pair.to_string(index=False))
+    print("\nCOMPARATORS\n", comparators.to_string(index=False))
+    print("\nWEEK-BLOCK BOOTSTRAP 95% CI\n", boot_df.to_string(index=False))
+    print("\nPAIRED TESTS (McNemar exact + Holm-Bonferroni)\n", pair.to_string(index=False))
     print("\nBY STOCK (band 0)\n", by_stock.pivot(index="symbol", columns="Method", values="Accuracy %").to_string())
     try:
         import matplotlib
