@@ -3,6 +3,7 @@
 import yfinance as yf
 import pandas as pd
 import pytz
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 import threading
 import time
@@ -72,51 +73,68 @@ def calculate_price_change_with_currency(data, symbol=None):
 
 
 
-def fetch_market_data():
-    """Fetch real-time market data for ticker"""
-    ticker_data = []
+def _safe_float(val, default=0.0):
+    """Convert value to finite float, falling back to default for None/NaN/Inf."""
+    if val is None:
+        return default
+    try:
+        if pd.isna(val):
+            return default
+        fval = float(val)
+        return fval if np.isfinite(fval) else default
+    except (ValueError, TypeError):
+        return default
 
-    for symbol, info in MARKET_INDICES.items():
+
+def fetch_market_data():
+    """Fetch real-time market data for ticker concurrently."""
+    def _fetch_one(item):
+        symbol, info = item
         try:
             ticker = yf.Ticker(symbol)
             hist = ticker.history(period="2d")
 
             if not hist.empty and len(hist) >= 2:
-                current_price = hist['Close'].iloc[-1]
-                prev_price = hist['Close'].iloc[-2]
+                current_price = float(hist['Close'].iloc[-1])
+                prev_price = float(hist['Close'].iloc[-2])
+                if prev_price == 0 or not np.isfinite(prev_price) or not np.isfinite(current_price):
+                    return None
                 change = current_price - prev_price
                 change_pct = (change / prev_price) * 100
-
-                # Format price based on instrument type
-                if symbol in ['^VIX']:
-                    price_str = f"{current_price:.2f}"
-                elif symbol in ['GC=F', 'CL=F', 'BTC-USD']:
-                    price_str = f"{current_price:,.2f}"
-                else:
-                    price_str = f"{current_price:,.2f}"
-
-                ticker_data.append({
+                price_str = f"{current_price:.2f}" if symbol == '^VIX' else f"{current_price:,.2f}"
+                return {
                     'name': info['name'],
                     'symbol': info['symbol'],
                     'price': price_str,
                     'change': change,
                     'change_pct': change_pct,
                     'direction': 'up' if change >= 0 else 'down'
-                })
-
+                }
         except Exception as e:
             print(f"Error fetching {symbol}: {e}")
-            # Add placeholder data to keep ticker running
-            ticker_data.append({
-                'name': info['name'],
-                'symbol': info['symbol'],
-                'price': "N/A",
-                'change': 0,
-                'change_pct': 0,
-                'direction': 'neutral'
-            })
+        return {
+            'name': info['name'],
+            'symbol': info['symbol'],
+            'price': "N/A",
+            'change': 0,
+            'change_pct': 0,
+            'direction': 'neutral'
+        }
 
-    return ticker_data
+    items = list(MARKET_INDICES.items())
+    results_map = {}
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        future_map = {executor.submit(_fetch_one, item): item[0] for item in items}
+        for future in as_completed(future_map):
+            sym = future_map[future]
+            try:
+                res = future.result()
+                if res is not None:
+                    results_map[sym] = res
+            except Exception as e:
+                print(f"Error fetching {sym}: {e}")
+
+    return [results_map[sym] for sym, _ in items if sym in results_map]
 
 
 def get_market_status():
@@ -687,67 +705,6 @@ def calculate_dcf_valuation(fcf_forecast, scenario, terminal_method="gordon", ex
 
 
 
-def blend_valuation_outputs(val_dcf, val_rel, scenario, sector="", market_cap=None, quality_score=1.0):
-    """
-    Professional-grade blending with comprehensive adjustments.
-    """
-    if not val_dcf and not val_rel:
-        return None
-    if not val_dcf:
-        return val_rel * min(quality_score, 1.2)  # Quality cap for relative-only
-    if not val_rel:
-        return val_dcf * min(quality_score, 1.15)  # Quality cap for DCF-only
-
-    # Enhanced base weights favoring DCF
-    base_weights = {
-        "worst": (0.45, 0.55),
-        "base": (0.70, 0.30),
-        "best": (0.85, 0.15)
-    }
-
-    # Comprehensive sector adjustments
-    sector_factors = {
-        "Technology": {"dcf_boost": 0.12, "quality_sensitivity": 1.1},
-        "Healthcare": {"dcf_boost": 0.08, "quality_sensitivity": 1.15},
-        "Financial Services": {"dcf_boost": -0.08, "quality_sensitivity": 0.9},
-        "Consumer Defensive": {"dcf_boost": 0.03, "quality_sensitivity": 1.05},
-        "Utilities": {"dcf_boost": 0.06, "quality_sensitivity": 1.0},
-        "Real Estate": {"dcf_boost": -0.03, "quality_sensitivity": 1.02},
-        "Energy": {"dcf_boost": 0.02, "quality_sensitivity": 1.12},  # Recovery premium
-        "Materials": {"dcf_boost": 0.01, "quality_sensitivity": 1.08},
-        "Industrial": {"dcf_boost": 0.04, "quality_sensitivity": 1.03},
-        "Communication Services": {"dcf_boost": 0.07, "quality_sensitivity": 1.06}
-    }
-
-    sector_data = sector_factors.get(sector, {"dcf_boost": 0.0, "quality_sensitivity": 1.0})
-
-    w_dcf, w_rel = base_weights[scenario]
-
-    # Apply sector and quality adjustments
-    dcf_adjustment = sector_data["dcf_boost"]
-    quality_adjustment = (quality_score - 1) * 0.15 * sector_data["quality_sensitivity"]
-
-    w_dcf = min(max(w_dcf + dcf_adjustment + quality_adjustment, 0.25), 0.90)
-    w_rel = 1 - w_dcf
-
-    # Size-based fine-tuning
-    if market_cap:
-        if market_cap < 500_000_000:  # Small companies - more relative weight
-            w_dcf *= 0.92
-        elif market_cap > 100_000_000_000:  # Mega caps - more DCF weight
-            w_dcf = min(w_dcf * 1.05, 0.90)
-        w_rel = 1 - w_dcf
-
-    # Professional alignment factor
-    alignment_factors = {"worst": 1.08, "base": 1.12, "best": 1.15}
-
-    blended_value = val_dcf * w_dcf + val_rel * w_rel
-    final_value = blended_value * alignment_factors[scenario] * min(quality_score, 1.2)
-
-    return round(final_value, 2)
-
-
-
 def blend_valuation_outputs(val_dcf, val_rel, scenario, sector="", market_cap=None):
     """
     Enhanced blending with sector and size-aware weights.
@@ -924,112 +881,110 @@ def fetch_financial_data(symbol, period='annual'):
             try:
                 revenue = financials.loc['Total Revenue', d] if 'Total Revenue' in financials.index else (
                     financials.loc['Revenue', d] if 'Revenue' in financials.index else 0)
-                data['revenue'].append(float(revenue) if revenue else 0)
-            except:
+                data['revenue'].append(_safe_float(revenue, 0))
+            except Exception:
                 data['revenue'].append(0)
 
             try:
                 op_income = financials.loc['Operating Income', d] if 'Operating Income' in financials.index else (
                     financials.loc['EBIT', d] if 'EBIT' in financials.index else 0)
-                data['operating_income'].append(float(op_income) if op_income else 0)
-            except:
+                data['operating_income'].append(_safe_float(op_income, 0))
+            except Exception:
                 data['operating_income'].append(0)
 
             try:
                 net_income = financials.loc['Net Income', d] if 'Net Income' in financials.index else (
                     financials.loc['Net Income Common Stockholders', d] if 'Net Income Common Stockholders' in financials.index else 0)
-                data['net_income'].append(float(net_income) if net_income else 0)
-            except:
+                data['net_income'].append(_safe_float(net_income, 0))
+            except Exception:
                 data['net_income'].append(0)
 
             try:
                 gross_profit = financials.loc['Gross Profit', d] if 'Gross Profit' in financials.index else 0
-                data['gross_profit'].append(float(gross_profit) if gross_profit else 0)
-            except:
+                data['gross_profit'].append(_safe_float(gross_profit, 0))
+            except Exception:
                 data['gross_profit'].append(0)
 
-            # ✅ BALANCE SHEET DATA - THE MISSING PIECE!
+            # ✅ BALANCE SHEET DATA
             if not balance_sheet.empty and d in balance_sheet.columns:
                 try:
-                    # Total Assets
                     total_assets = balance_sheet.loc['Total Assets', d] if 'Total Assets' in balance_sheet.index else 0
-                    data['total_assets'].append(float(total_assets) if total_assets else 0)
-                except:
+                    data['total_assets'].append(_safe_float(total_assets, 0))
+                except Exception:
                     data['total_assets'].append(0)
 
                 try:
-                    # Total Equity (multiple possible names)
                     equity_names = ['Total Stockholder Equity', 'Stockholders Equity', 'Total Equity', 'Shareholders Equity']
                     total_equity = 0
                     for name in equity_names:
                         if name in balance_sheet.index:
                             total_equity = balance_sheet.loc[name, d]
                             break
-                    data['total_equity'].append(float(total_equity) if total_equity else 0)
-                except:
+                    data['total_equity'].append(_safe_float(total_equity, 0))
+                except Exception:
                     data['total_equity'].append(0)
 
                 try:
-                    # Current Assets
                     current_assets = balance_sheet.loc['Current Assets', d] if 'Current Assets' in balance_sheet.index else 0
-                    data['current_assets'].append(float(current_assets) if current_assets else 0)
-                except:
+                    data['current_assets'].append(_safe_float(current_assets, 0))
+                except Exception:
                     data['current_assets'].append(0)
 
                 try:
-                    # Current Liabilities
                     current_liab = balance_sheet.loc['Current Liabilities', d] if 'Current Liabilities' in balance_sheet.index else 0
-                    data['current_liabilities'].append(float(current_liab) if current_liab else 0)
-                except:
+                    data['current_liabilities'].append(_safe_float(current_liab, 0))
+                except Exception:
                     data['current_liabilities'].append(0)
 
                 try:
-                    # Total Debt (may need calculation)
-                    debt_names = ['Total Debt', 'Net Debt', 'Long Term Debt', 'Short Long Term Debt']
-                    total_debt = 0
+                    debt_names = ['Total Debt', 'Long Term Debt', 'Short Long Term Debt', 'Net Debt']
+                    total_debt = 0.0
                     for name in debt_names:
                         if name in balance_sheet.index:
-                            debt_val = balance_sheet.loc[name, d]
-                            total_debt += float(debt_val) if debt_val else 0
+                            debt_val = _safe_float(balance_sheet.loc[name, d], None)
+                            if debt_val is not None:
+                                total_debt = debt_val
+                                break
                     data['total_debt'].append(total_debt)
-                except:
+                except Exception:
                     data['total_debt'].append(0)
             else:
-                # Balance sheet not available - fill with zeros
                 data['total_assets'].append(0)
                 data['total_equity'].append(0)
                 data['current_assets'].append(0)
                 data['current_liabilities'].append(0)
                 data['total_debt'].append(0)
 
-        # CASH FLOW DATA (existing code)
+        # CASH FLOW DATA
         if not cashflow.empty:
             for i, d in enumerate(col_labels):
-                try:
-                    op_cf = cashflow.loc['Operating Cash Flow', d] if 'Operating Cash Flow' in cashflow.index else (
-                        cashflow.loc['Total Cash From Operating Activities', d] if 'Total Cash From Operating Activities' in cashflow.index else 0)
-                    val_op_cf = float(op_cf) if op_cf else 0
-                    if len(data['operating_cash_flow']) <= i:
-                        data['operating_cash_flow'].append(val_op_cf)
-                    else:
-                        data['operating_cash_flow'][i] = val_op_cf
-                except:
-                    if len(data['operating_cash_flow']) <= i:
-                        data['operating_cash_flow'].append(0)
+                val_op_cf = 0.0
+                if d in cashflow.columns:
+                    try:
+                        op_cf = cashflow.loc['Operating Cash Flow', d] if 'Operating Cash Flow' in cashflow.index else (
+                            cashflow.loc['Total Cash From Operating Activities', d] if 'Total Cash From Operating Activities' in cashflow.index else 0)
+                        val_op_cf = _safe_float(op_cf, 0.0)
+                    except Exception:
+                        val_op_cf = 0.0
+                if len(data['operating_cash_flow']) <= i:
+                    data['operating_cash_flow'].append(val_op_cf)
+                else:
+                    data['operating_cash_flow'][i] = val_op_cf
 
-                try:
-                    free_cf = cashflow.loc['Free Cash Flow', d] if 'Free Cash Flow' in cashflow.index else None
-                    if free_cf is None:
-                        capex = cashflow.loc['Capital Expenditures', d] if 'Capital Expenditures' in cashflow.index else 0
-                        free_cf = (op_cf or 0) - abs(capex or 0)
-                    val_fcf = float(free_cf) if free_cf else 0
-                    if len(data['free_cash_flow']) <= i:
-                        data['free_cash_flow'].append(val_fcf)
-                    else:
-                        data['free_cash_flow'][i] = val_fcf
-                except:
-                    if len(data['free_cash_flow']) <= i:
-                        data['free_cash_flow'].append(0)
+                val_fcf = 0.0
+                if d in cashflow.columns:
+                    try:
+                        free_cf = cashflow.loc['Free Cash Flow', d] if 'Free Cash Flow' in cashflow.index else None
+                        if free_cf is None or (isinstance(free_cf, float) and np.isnan(free_cf)):
+                            capex = _safe_float(cashflow.loc['Capital Expenditures', d], 0.0) if 'Capital Expenditures' in cashflow.index else 0.0
+                            free_cf = val_op_cf - abs(capex)
+                        val_fcf = _safe_float(free_cf, 0.0)
+                    except Exception:
+                        val_fcf = 0.0
+                if len(data['free_cash_flow']) <= i:
+                    data['free_cash_flow'].append(val_fcf)
+                else:
+                    data['free_cash_flow'][i] = val_fcf
 
         # EPS calculation (existing code - keep as is)
         data['eps'] = []
@@ -1059,9 +1014,9 @@ def fetch_financial_data(symbol, period='annual'):
                     else:
                         val_eps = 0.0
                     data['eps'].append(val_eps)
-                except:
+                except Exception:
                     data['eps'].append(0.0)
-        except:
+        except Exception:
             data['eps'] = [0.0] * len(data['net_income'])
 
         # Pad all lists to same length
@@ -1125,7 +1080,7 @@ def calculate_yoy_changes_any_period(financial_data, period_type):
                 if (previous is not None and previous != 0 and
                         current is not None and current != 0):
                     try:
-                        change = ((current - previous) / previous) * 100
+                        change = ((current - previous) / abs(previous)) * 100
                         financial_data[changes_key].append(round(change, 1))
                     except (ZeroDivisionError, TypeError):
                         financial_data[changes_key].append(0)
@@ -1219,45 +1174,6 @@ def format_financial_value(value, value_type='currency', is_uk=False):
 
     except (ValueError, TypeError):
         return "N/A"
-
-
-def get_growth_indicators(financial_data):
-    """
-    Calculate 3Y, 5Y, and 10Y compound annual growth rates
-    """
-    growth_indicators = {}
-    metrics = ['revenue', 'operating_income', 'net_income', 'eps', 'operating_cash_flow', 'free_cash_flow']
-
-    for metric in metrics:
-        values = financial_data[metric]
-        growth_indicators[metric] = {}
-
-        # 3Y growth (if enough data)
-        if len(values) >= 3 and values[-1] != 0 and values[-3] != 0:
-            cagr_3y = (((values[-1] / values[-3]) ** (1 / 3)) - 1) * 100
-            growth_indicators[metric]['3Y'] = f"+{cagr_3y:.0f}%" if cagr_3y > 0 else f"{cagr_3y:.0f}%"
-        else:
-            growth_indicators[metric]['3Y'] = "-"
-
-        # 5Y growth (if enough data)
-        if len(values) >= 5 and values[-1] != 0 and values[-5] != 0:
-            cagr_5y = (((values[-1] / values[-5]) ** (1 / 5)) - 1) * 100
-            growth_indicators[metric]['5Y'] = f"+{cagr_5y:.0f}%" if cagr_5y > 0 else f"{cagr_5y:.0f}%"
-        else:
-            growth_indicators[metric]['5Y'] = "-"
-
-        # 10Y growth (if enough data)
-        if len(values) >= 10 and values[-1] != 0 and values[-10] != 0:
-            cagr_10y = (((values[-1] / values[-10]) ** (1 / 10)) - 1) * 100
-            growth_indicators[metric]['10Y'] = f"+{cagr_10y:.0f}%" if cagr_10y > 0 else f"{cagr_10y:.0f}%"
-        else:
-            growth_indicators[metric]['10Y'] = "-"
-
-    return growth_indicators
-
-
-
-
 
 
 # financial health section
@@ -1900,6 +1816,12 @@ def _analyze_efficiency_metrics(financial_data: dict, symbol: Optional[str] = No
     print(f"🔍 [DEBUG] Total Assets: {total_assets}")
     print(f"🔍 [DEBUG] Total Equity: {total_equity}")
 
+    # Copy lists before padding so we do not mutate caller's financial_data in place
+    net_income = list(net_income)
+    revenue = list(revenue)
+    total_assets = list(total_assets)
+    total_equity = list(total_equity)
+
     # Clean and align data - remove NaN values
     max_length = max(len(net_income), len(revenue), len(total_assets), len(total_equity))
 
@@ -2388,27 +2310,30 @@ def update_favorite_stocks_data():
 
 # Background data fetcher for better performance
 class TickerDataManager:
-    """Manages ticker data in background for better performance"""
+    """Manages cached ticker data with thread-safe refresh."""
 
     def __init__(self):
         self.data = []
         self.last_update = 0
         self.update_interval = 100  # seconds
+        self._lock = threading.Lock()
 
     def get_data(self):
         """Get cached data or fetch fresh if expired"""
         current_time = time.time()
-
         if current_time - self.last_update > self.update_interval:
-            self.refresh_data()
-
+            with self._lock:
+                if time.time() - self.last_update > self.update_interval:
+                    self.refresh_data()
         return self.data
 
     def refresh_data(self):
-        """Refresh data in background"""
+        """Refresh ticker data safely."""
         try:
-            self.data = fetch_market_data()
-            self.last_update = time.time()
+            fresh = fetch_market_data()
+            if fresh:
+                self.data = fresh
+                self.last_update = time.time()
             print(f"✅ Ticker data refreshed at {datetime.now().strftime('%H:%M:%S')}")
         except Exception as e:
             print(f"❌ Error refreshing ticker data: {e}")

@@ -8,10 +8,17 @@ Provides generate_stock_insights(symbol, facts_dict) -> list[str] (4-8 bullets).
 import os
 import re
 import logging
+import threading
 from typing import Dict, List, Any, Optional
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import (
+    OpenAI,
+    APIConnectionError,
+    APITimeoutError,
+    AuthenticationError,
+    RateLimitError,
+)
 
 load_dotenv()
 
@@ -19,19 +26,22 @@ logger = logging.getLogger(__name__)
 
 MODEL_NAME = os.getenv("AI_MODEL_NAME", "gpt-4o-mini")
 REQUEST_TIMEOUT = 20  # seconds
-DEFAULT_ERROR_BULLET_COUNT = 4
+MAX_RETRIES = 2
 
 _client: Optional[OpenAI] = None
+_client_lock = threading.Lock()
 
 
 def _get_client() -> Optional[OpenAI]:
     global _client
     if _client is None:
-        api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key:
-            logger.warning("OPENAI_API_KEY not set. AI insights will be unavailable.")
-            return None
-        _client = OpenAI(api_key=api_key, timeout=REQUEST_TIMEOUT)
+        with _client_lock:
+            if _client is None:
+                api_key = os.getenv("OPENAI_API_KEY")
+                if not api_key:
+                    logger.warning("OPENAI_API_KEY not set. AI insights will be unavailable.")
+                    return None
+                _client = OpenAI(api_key=api_key, timeout=REQUEST_TIMEOUT, max_retries=MAX_RETRIES)
     return _client
 
 
@@ -58,11 +68,21 @@ def _parse_bullets(raw_text: str) -> List[str]:
     return sentences
 
 
-def _pad_or_truncate(bullets: List[str], count: int = DEFAULT_ERROR_BULLET_COUNT) -> List[str]:
-    cleaned = [b for b in bullets if b][:count]
-    while len(cleaned) < count:
-        cleaned.append("No additional insight available.")
-    return cleaned
+def _truncate(bullets: List[str], count: int = 8) -> List[str]:
+    return [b for b in bullets if b][:count]
+
+
+_INSIDER_KEYWORDS = ("purchase", "buy", "bought", "sale", "sell", "sold")
+
+_DIRECTIVE_PATTERN = re.compile(
+    r"(^(buy|sell|reduce|accumulate|avoid|add|trim|hold)\b)"
+    r"|(\bpresents? an? (buy|sell)\b)"
+    r"|(\b(buy|sell) opportunity\b)"
+    r"|(\b(reduce|trim|add to|increase|cut) (your )?(exposure|position|holding)s?\b)"
+    r"|(\bshould (buy|sell|reduce|accumulate|avoid)\b)",
+    re.IGNORECASE,
+)
+
 
 DIVIDEND_YIELD_MIN_PCT = 3.5   # below this, dividend isn't worth a bullet
 INSIDER_MIN_SHARES = 5000      # below this, insider tx is noise vs. float size
@@ -78,11 +98,86 @@ SECTOR_LENS = {
     "Utilities": "interest rate sensitivity and regulatory rate case outcomes",
     "Communication Services": "subscriber growth, ad spend cycles, and content costs",
     "Real Estate": "interest rate sensitivity, occupancy rates, and refinancing risk",
+    "Consumer Defensive": "input cost inflation, pricing power, and volume trends in staple categories",
 }
 
 
+def _enrich_facts(facts: Dict[str, Any]) -> Dict[str, Any]:
+    """Compute materiality in code so the model doesn't have to guess."""
+    f = {k: v for k, v in (facts or {}).items() if v is not None}
+
+    # Never expose numbers the prompt forbids quoting
+    f.pop("mtfa_scores", None)
+    if f.get("rebound_from_depressed_low"):
+        f.pop("pct_from_52w_low", None)
+
+    # Short interest is only worth a bullet when elevated
+    sp = f.get("short_percent_of_float")
+    if isinstance(sp, (int, float)) and sp < 5:
+        f.pop("short_percent_of_float", None)
+
+    # Target gap materiality
+    up = f.get("analyst_target_upside_pct")
+    if isinstance(up, (int, float)):
+        if abs(up) < 10:
+            f["target_gap_read"] = "price is close to the mean target"
+        elif up > 0:
+            f["target_gap_read"] = f"meaningful upside of {up:.1f}% to the mean target"
+        else:
+            f["target_gap_read"] = f"meaningful downside of {abs(up):.1f}% to the mean target"
+        f.pop("analyst_target_upside_pct", None)
+
+    # Pre-format prices with the currency symbol so the model can't drop it
+    symbols = {"USD": "$", "GBP": "£", "GBp": "£", "GBX": "£", "EUR": "€", "CAD": "CA$", "JPY": "¥"}
+    sym = symbols.get(f.get("currency"))
+    if sym:
+        for k in ("week_52_high_price", "week_52_low_price", "ma_200", "analyst_target_mean"):
+            if isinstance(f.get(k), (int, float)):
+                f[k] = f"{sym}{f[k]:,.2f}"
+
+    # Analyst sample size
+    cons = f.get("analyst_consensus_latest")
+    if isinstance(cons, dict):
+        total = sum(v for v in cons.values() if isinstance(v, (int, float)))
+        f["analyst_count"] = total
+        if total < 8:
+            f["analyst_sample_note"] = "small sample (fewer than 8 analysts)"
+
+    # Technical read: diverging carries no direction; aligned means signals agree, not bullish
+    align = f.get("mtfa_alignment")
+    if align == "diverging":
+        f["technical_read"] = "mixed signals across timeframes, no directional call"
+    elif align == "aligned":
+        f["technical_read"] = "daily, weekly and monthly signals agree (direction not implied)"
+
+    # Insider transactions only count if explicitly a purchase or sale
+    tx = f.get("latest_insider_transaction")
+    if isinstance(tx, dict):
+        text = f"{tx.get('transaction_type', '')} {tx.get('text', '')}".lower()
+        if not any(k in text for k in _INSIDER_KEYWORDS):
+            f.pop("latest_insider_transaction", None)
+
+    dy = f.get("dividend_yield")
+    if isinstance(dy, (int, float)):
+        f["dividend_yield"] = f"{dy:.2f}%"
+    
+    return f
+
+
+def _sanitize_bullets(bullets: List[str]) -> List[str]:
+    """Drop any bullet that reads as a buy/sell instruction."""
+    clean = []
+    for b in bullets:
+        if _DIRECTIVE_PATTERN.search(b):
+            logger.info("AI insights: dropped directive bullet: %s", b)
+            continue
+        clean.append(b)
+    return clean
+
+
 def _build_prompt(symbol: str, facts: Dict[str, Any]) -> str:
-    facts_str = "\n".join(f"- {k}: {v}" for k, v in facts.items() if v is not None)
+    facts = _enrich_facts(facts)
+    facts_str = "\n".join(f"- {k}: {v}" for k, v in facts.items())
     sector = facts.get("sector")
     industry = facts.get("industry")
     lens = SECTOR_LENS.get(sector, "the company's core business drivers")
@@ -90,62 +185,70 @@ def _build_prompt(symbol: str, facts: Dict[str, Any]) -> str:
     rebound_note = ""
     if facts.get("rebound_from_depressed_low"):
         rebound_note = (
-            " If rebound_from_depressed_low is true, describe the 52-week-low comparison "
-            "in dollar terms (using week_52_low_price and current price context) or as "
-            "'a strong rebound from a depressed low' rather than quoting the raw percentage, "
-            "since the percentage figure alone would be misleading."
+            "- If rebound_from_depressed_low is true, describe the 52-week-low comparison "
+            "using week_52_low_price, or as 'a strong rebound from a depressed low'. "
+            "Do not quote a percentage for it.\n"
         )
 
     return (
-        f"You are a professional equity analyst. Stock ticker: {symbol} "
-        f"(Sector: {sector or 'Unknown'}, Industry: {industry or 'Unknown'}).\n\n"
+        "You are a professional equity analyst writing neutral, fact-based notes. "
+        f"Stock ticker: {symbol} (Sector: {sector or 'Unknown'}, Industry: {industry or 'Unknown'}).\n\n"
         f"Verified facts:\n{facts_str}\n\n"
-        "Using ONLY the facts above, write between 4 and 8 concise bullet points — write exactly "
-        "as many as the facts genuinely support. Do not pad to hit a target count, and do not "
-        "produce fewer than 4 unless the facts truly don't support it. Prioritize, but only "
-        "include an angle if its underlying fact is present: "
-        "(1) position relative to key levels: if both pct_from_52w_high and pct_from_52w_low (or "
-        "rebound_from_depressed_low) are present in the facts, state both in the same bullet or "
-        "in two adjacent bullets — never state only the high-side distance and omit the low-side "
-        "one, "
-        "(2) analyst sentiment or price target gap, "
-        "(3) dividend/insider/earnings-date signals, "
-        "(4) technical timeframe alignment (mtfa_scores/mtfa_alignment) ONLY if it is genuinely "
-        "notable — never use the term 'MTFA', and never state the individual numeric score "
-        "values (e.g. 'daily at 4.9, monthly at 7.57'); state only the aligned/diverging "
-        "conclusion itself, "
-        f"(5) one bullet framed through {lens}, but ONLY if the "
-        "recent_headlines fact is present and the bullet directly references something in it — "
-        "never write generic sector-level commentary when no headline fact is provided, and "
-        "(6) an overall takeaway that commits to a specific, actionable read tied to a number "
-        "already stated in an earlier bullet.\n\n"
+        "Using ONLY the facts above, write between 3 and 7 concise bullet points, as many as the "
+        "facts genuinely support. Do not pad. Only include an angle if its fact is present, "
+        "in this order:\n"
+        "1. Position relative to key levels: if both pct_from_52w_high and pct_from_52w_low "
+        "(or rebound_from_depressed_low) are present, state both.\n"
+        "2. Analyst sentiment and price target: describe the gap using target_gap_read, and the "
+        "analyst counts if present.\n"
+        "3. Dividend yield, insider transaction, earnings date, and short_percent_of_float "
+        "(only if present).\n"
+        "4. Trend and technicals: price versus ma_200, then the conclusion from technical_read "
+        "or mtfa_alignment.\n"
+        "5. Short-term volatility or volume change, only if present.\n"
+        f"6. One bullet framed through {lens}, only if recent_headlines is present and the "
+        "bullet directly references a headline.\n\n"
         "Hard rules:\n"
-        "- Do not invent any figures not listed above.\n"
-        "- If a fact for one of these angles is missing, silently drop that entire bullet — "
-        "never write a sentence noting that data, headlines, or news were unavailable or not "
-        "provided.\n"
-        "- The overall takeaway must commit to a direction (buy, sell, hold, accumulate, reduce, "
-        "avoid) using a direct verb. Never soften it with 'consider', 'may want to', 'could look "
-        "at', 'monitor closely', 'exercise caution', or 'keep an eye on' — state the "
-        "recommendation plainly, e.g. 'X presents a buy opportunity' or 'reduce exposure to X', "
-        "not 'consider buying X'.\n"
+        "- Do not invent any figures not listed above, and do not round or restate them differently.\n"
+        "- Use each price, target and moving average exactly as written in the facts, including any "
+        "currency symbol already attached to it.\n"
+        "- Never tell the reader to buy, sell, hold, reduce, add, accumulate or avoid, and never give "
+        "an overall verdict such as 'supportive', 'cautious', 'bullish' or 'bearish'.\n"
+        "- Do not add a closing summary or recap bullet. End after the last fact-based bullet.\n"
+        "- When target_gap_read says the price is close to the mean target, write exactly that and "
+        "do not quote any gap percentage. Never describe the price as above or below the target "
+        "unless target_gap_read says so.\n"
+        "- When target_gap_read states a meaningful upside or downside, use that figure and direction "
+        "exactly as given.\n"
+        "- If analyst_sample_note is present, mention the small analyst sample.\n"
+        "- Describe an insider transaction as a purchase or sale only as transaction_type states. "
+        "Never infer confidence or intent from it.\n"
+        "- If technical_read says the signals agree, write 'daily, weekly and monthly signals agree' "
+        "and do not imply they are bullish or bearish.\n"
+        "- Describe price versus ma_200 as 'trading above/below its 200-day average'.\n"
+        "- If technicals are mixed or diverging, say the signals are mixed and give no directional view. "
+        "Never use the term 'MTFA' and never quote individual timeframe scores.\n"
+        "- If volatility_change_pct is present, call it 'short-term volatility'. Never call it "
+        "annual volatility and do not infer market activity from it.\n"
+        "- State dividend yield as a figure only. Do not call it steady, reliable or supportive income.\n"
+        "- If a fact is missing, silently drop that bullet. Never mention missing data.\n"
         f"{rebound_note}"
-        " One bullet per line, no numbering, no markdown, plain text, under 25 words each."
+        "- Format: one bullet per line, no numbering, no markdown, plain text, under 25 words each."
     )
+    
 
 
 def generate_stock_insights(symbol: str, facts: Dict[str, Any]) -> List[str]:
     """
-    Generate 4-8 AI-driven bullet-point insights for a given stock symbol,
-    using only verified facts computed elsewhere in the app (no hallucinated numbers).
+    Generate 4-8 neutral, fact-grounded bullets for a stock.
     Always returns a non-empty list of strings, even on failure.
     """
     if not symbol:
-        return _pad_or_truncate(["No stock symbol provided."])
+        return ["No stock symbol provided."]
 
     client = _get_client()
     if client is None:
-        return _pad_or_truncate(["AI insights unavailable: missing API key configuration."])
+        return ["AI insights unavailable: missing API key configuration."]
 
     prompt = _build_prompt(symbol, facts or {})
 
@@ -153,21 +256,50 @@ def generate_stock_insights(symbol: str, facts: Dict[str, Any]) -> List[str]:
         response = client.chat.completions.create(
             model=MODEL_NAME,
             messages=[{"role": "user", "content": prompt}],
-            temperature=0.4,
-            max_tokens=400,
+            temperature=0.2,
+            max_tokens=500,
         )
 
         if not response or not getattr(response, "choices", None):
-            logger.warning("AI insights: empty response object from OpenAI for %s", symbol)
-            return _pad_or_truncate(["AI insight unavailable: empty response from model."])
+            logger.warning("AI insights: empty response from OpenAI for %s", symbol)
+            return ["AI insight unavailable: empty response from model."]
 
-        message = response.choices[0].message
-        text = getattr(message, "content", None) or ""
+        usage = getattr(response, "usage", None)
+        if usage is not None:
+            logger.info(
+                "AI insights token usage for %s: prompt=%s completion=%s total=%s",
+                symbol,
+                getattr(usage, "prompt_tokens", None),
+                getattr(usage, "completion_tokens", None),
+                getattr(usage, "total_tokens", None),
+            )
 
+        choice = response.choices[0]
+        text = getattr(choice.message, "content", None) or ""
         bullets = _parse_bullets(text)
-        target_count = max(4, min(len(bullets), 8)) if bullets else 4
-        return _pad_or_truncate(bullets, count=target_count)
 
+        # A cut-off response leaves a partial last bullet; drop it
+        if getattr(choice, "finish_reason", None) == "length" and len(bullets) > 1:
+            bullets = bullets[:-1]
+
+        bullets = _sanitize_bullets(bullets)
+        bullets = _truncate(bullets, 8)
+
+        return bullets or ["No insights could be generated from the available data."]
+
+    except AuthenticationError as e:
+        logger.error("OpenAI authentication failed for %s: %s", symbol, e)
+        return ["AI insight unavailable: invalid API key configuration."]
+    except RateLimitError as e:
+        logger.warning("OpenAI rate limit reached for %s: %s", symbol, e)
+        return ["AI insight unavailable: rate limit reached. Please try again shortly."]
+    except APITimeoutError as e:
+        logger.warning("OpenAI request timed out for %s: %s", symbol, e)
+        return ["AI insight unavailable: request timed out. Please try again."]
+    except APIConnectionError as e:
+        logger.warning("OpenAI connection error for %s: %s", symbol, e)
+        return ["AI insight unavailable: unable to reach AI service."]
     except Exception as e:
         logger.error("AI insights generation failed for %s: %s", symbol, e)
-        return _pad_or_truncate([f"AI insight unavailable: {e}"])
+        return ["AI insight unavailable: an unexpected error occurred."]
+        

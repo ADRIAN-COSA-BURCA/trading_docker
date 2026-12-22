@@ -19,9 +19,7 @@ def detect_all_divergences(data: pd.DataFrame, lookback: int = 0, order: int = 5
     if 'RSI_14' not in data.columns or 'Close' not in data.columns:
         return []
 
-    df = data.copy()
-    if lookback > 0:
-        df = df.iloc[-lookback:]
+    df = data.iloc[-lookback:] if lookback > 0 else data
 
     if len(df) < order * 2:
         return []
@@ -79,5 +77,7 @@ def detect_all_divergences(data: pd.DataFrame, lookback: int = 0, order: int = 5
                             'divergence_points': [df.index[p_idx1], df.index[p_idx2]]
                         })
 
+    # Sort chronologically by the second (most recent) divergence point
+    all_divergences.sort(key=lambda d: (d['divergence_points'][1], d['divergence_points'][0]))
     return all_divergences
 

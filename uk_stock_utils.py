@@ -7,6 +7,8 @@ import numpy as np
 
 def is_uk_stock(symbol):
     """Check if a stock symbol is from UK exchange"""
+    if not isinstance(symbol, str):
+        return False
     return symbol.upper().endswith('.L')
 
 
@@ -60,6 +62,9 @@ def calculate_uk_price_change(data):
     # Convert prices from pence to pounds
     current_price_pounds = convert_uk_price(data['Close'].iloc[-1])
     previous_close_pounds = convert_uk_price(data['Close'].iloc[-2])
+
+    if current_price_pounds is None or previous_close_pounds is None:
+        return 0.0, 0.0, False
 
     if previous_close_pounds == 0:
         change_percent = 0.0
@@ -124,7 +129,7 @@ def create_uk_stats_card_grid(info, data):
                 pounds_value = convert_uk_price(float(value)) if float(value) > 50 else float(value)
                 return f"£{pounds_value:.4f}"
             else:
-                return f"£{float(value):,.4f}"
+                return f"{int(round(float(value))):,}"
         except Exception:
             return "N/A"
 
@@ -179,12 +184,12 @@ def validate_uk_stock_data(info, symbol):
         if 90 < price_ratio < 110:
             print("⚠️ Detected pence/pounds mismatch - converting market cap")
             info_corrected['marketCap'] = market_cap / 100
-        elif 0.009 < price_ratio < 0.011:  # Inverse case
-            print("⚠️ Detected pounds/pence mismatch - converting price fields")
+        elif 0.009 < price_ratio < 0.011:  # Price in pence while marketCap is in pounds
+            print("⚠️ Detected pence/pounds mismatch - converting price fields from pence to pounds")
             price_fields = ['currentPrice', 'previousClose', 'dayHigh', 'dayLow',
                             'fiftyTwoWeekHigh', 'fiftyTwoWeekLow']
             for field in price_fields:
                 if field in info_corrected and info_corrected[field] is not None:
-                    info_corrected[field] = info_corrected[field] * 100
+                    info_corrected[field] = info_corrected[field] / 100.0
 
     return info_corrected

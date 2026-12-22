@@ -1,20 +1,82 @@
 # trading_modular/analysis_callbacks.py
 
 import dash
-from dash import html, Input, Output, State, no_update
+from dash import html, Input, Output, State
 import dash_bootstrap_components as dbc
+import logging
 import pandas as pd
-from datetime import datetime
+import threading
+import time
+from datetime import datetime, timezone
 import json
 from ai_engine import DIVIDEND_YIELD_MIN_PCT, INSIDER_MIN_SHARES
 
 import db
 from data_fetchers import fetch_financial_data
-from correlation_analysis import fetch_correlation_assets
+from correlation_analysis import (
+    fetch_correlation_assets,
+    calculate_correlation_matrix,
+    get_macro_risk_gauge_enhanced,
+    generate_correlation_insights,
+)
 from analysis_controller import perform_analysis, multi_timeframe_analysis
-from correlation_analysis import calculate_correlation_matrix, get_macro_risk_gauge_enhanced, generate_correlation_insights
 from uk_stock_utils import is_uk_stock, convert_uk_price
-import ai_engine  # your ai_engine.py
+import ai_engine
+
+logger = logging.getLogger(__name__)
+
+# Thread-safe TTL cache for AI insights to prevent redundant OpenAI & yfinance calls on tab switch
+_AI_CACHE_TTL_SECONDS = 900  # 15 minutes
+_AI_CACHE_MAX_SIZE = 128
+_ai_insights_cache = {}
+_ai_cache_lock = threading.Lock()
+
+
+def _get_cached_ai_insights(cache_key):
+    with _ai_cache_lock:
+        entry = _ai_insights_cache.get(cache_key)
+        if not entry:
+            return None
+        ts, bullets = entry
+        if time.time() - ts > _AI_CACHE_TTL_SECONDS:
+            _ai_insights_cache.pop(cache_key, None)
+            return None
+        return bullets
+
+
+def _set_cached_ai_insights(cache_key, bullets):
+    with _ai_cache_lock:
+        if len(_ai_insights_cache) >= _AI_CACHE_MAX_SIZE:
+            oldest_key = min(_ai_insights_cache, key=lambda k: _ai_insights_cache[k][0])
+            _ai_insights_cache.pop(oldest_key, None)
+        _ai_insights_cache[cache_key] = (time.time(), bullets)
+
+
+def build_macro_risk_details(gauge_breakdown):
+    """Builds the Risk Decomposition markdown using the real breakdown keys."""
+    if not gauge_breakdown:
+        return "**No risk decomposition available due to missing data.**"
+
+    def fmt(key, suffix="", decimals=1, scale=1):
+        val = gauge_breakdown.get(key)
+        if isinstance(val, (int, float)) and val == val:  # excludes NaN
+            return f"{val * scale:.{decimals}f}{suffix}"
+        return "N/A"
+
+    text = (
+        "**Risk Decomposition (selected period):**\n"
+        f"- Market Risk (R²): {fmt('Market_Beta_%', '%')}\n"
+        f"- Idiosyncratic: {fmt('Idiosyncratic_%', '%')}\n"
+        f"- Safe Haven score: {fmt('Safe_Haven_%', '', 0)}/50\n"
+        f"- Beta: {fmt('Rolling_Beta', '', 2)}, "
+        f"Volatility: {fmt('Volatility', '%', 1, 100)}"
+    )
+
+    beta_r2 = gauge_breakdown.get('Beta_R2')
+    if isinstance(beta_r2, (int, float)) and beta_r2 == beta_r2 and beta_r2 < 0.15:
+        text += "\n\n*Low market link (R² < 0.15): beta is not statistically reliable and may change sign between periods.*"
+
+    return text
 
 
 def register_analysis_callbacks(app):
@@ -70,10 +132,10 @@ def register_analysis_callbacks(app):
                     current_price = uk_current_price
                     formatted_price = f"£{current_price:.4f}"
                 else:
-                    formatted_price = f"£{current_price:.4f}" if current_price else "N/A"
-                    print(f"Price already in pounds: {current_price:.4f}")
+                    formatted_price = f"£{current_price:.4f}" if current_price is not None else "N/A"
+                    print(f"Price already in pounds: {formatted_price}")
             else:
-                formatted_price = f"${current_price:.2f}" if current_price else "N/A"
+                formatted_price = f"${current_price:.2f}" if current_price is not None else "N/A"
 
             try:
                 financial_data = fetch_financial_data(symbol.upper(), period="annual")
@@ -98,14 +160,8 @@ def register_analysis_callbacks(app):
                     gauge_breakdown=gauge_breakdown,
                     overall_score=gauge_val
                 )
-                macro_risk_details = (
-                    f"**Risk Decomposition (last 3 months):**\n"
-                    f"- Market Beta: {gauge_breakdown.get('Market Beta', 'N/A')}\n"
-                    f"- Idiosyncratic: {gauge_breakdown.get('Idiosyncratic', 'N/A')}\n"
-                    f"- Safe Haven: {gauge_breakdown.get('Safe Haven', 'N/A')}\n"
-                    f"- Rolling Beta: {gauge_breakdown.get('Rolling Beta', 'N/A')}, "
-                    f"Volatility: {gauge_breakdown.get('Volatility', 'N/A')}"
-                )
+                macro_risk_details = build_macro_risk_details(gauge_breakdown)
+            
             else:
                 correlation_matrix = pd.DataFrame()
                 correlation_insights = {}
@@ -167,7 +223,7 @@ def register_analysis_callbacks(app):
                 ], style={'color': '#FFFFFF', 'fontSize': '16px', 'fontWeight': 'bold', 'marginTop': '5px'})
             else:
                 price_display_element = html.P([
-                    f"{symbol.upper()} | Current Price: ${current_price:.2f} ",
+                    f"{symbol.upper()} | Current Price: {formatted_price} ",
                     html.Span(f"({change_symbol}{change_percent:.2f}%)",
                               style={'color': change_color, 'fontWeight': 'bold'})
                 ], style={'color': '#FFFFFF', 'fontSize': '16px', 'fontWeight': 'bold', 'marginTop': '5px'})
@@ -196,7 +252,7 @@ def register_analysis_callbacks(app):
                 company_info = store_data.get('company_info_dict') or {}
                 latest_price = current_price
                 stock_id = db.upsert_stock(
-                    symbol=symbol,
+                    symbol=symbol.upper(),
                     name=store_data.get('company_name'),
                     exchange=company_info.get('exchange'),
                     sector=company_info.get('sector'),
@@ -204,7 +260,7 @@ def register_analysis_callbacks(app):
                     market_cap=company_info.get('marketCap'),
                     shares_outstanding=company_info.get('sharesOutstanding'),
                     latest_price=latest_price,
-                    latest_price_ts=datetime.utcnow().isoformat(),
+                    latest_price_ts=datetime.now(timezone.utc).isoformat(),
                     raw_info=company_info,
                     fifty_two_week_high=company_info.get('fiftyTwoWeekHigh'),
                     fifty_two_week_low=company_info.get('fiftyTwoWeekLow'),
@@ -247,15 +303,15 @@ def register_analysis_callbacks(app):
                     for idx, row in df_ind.iterrows():
                         r = {
                             'dt': idx.isoformat(),
-                            'rsi_14': row.get('RSI14') or row.get('rsi14'),
-                            'macd': row.get('MACD') or row.get('macd'),
-                            'macd_signal': row.get('MACDs') or row.get('macdsignal'),
-                            'ema_short': row.get('EMAshort') or row.get('emashort'),
-                            'ema_long': row.get('EMAlong') or row.get('emalong'),
-                            'atr': row.get('ATR') or row.get('atr'),
-                            'mfi': row.get('MFI') or row.get('mfi'),
-                            'bollinger_upper': row.get('BBU') or row.get('bollingerupper'),
-                            'bollinger_lower': row.get('BBL') or row.get('bollingerlower'),
+                            'rsi_14': row.get('RSI_14') if row.get('RSI_14') is not None else (row.get('RSI14') or row.get('rsi14')),
+                            'macd': row.get('MACD') if row.get('MACD') is not None else row.get('macd'),
+                            'macd_signal': row.get('MACDs') if row.get('MACDs') is not None else row.get('macdsignal'),
+                            'ema_short': row.get('EMA_short') if row.get('EMA_short') is not None else (row.get('EMAshort') or row.get('emashort')),
+                            'ema_long': row.get('EMA_long') if row.get('EMA_long') is not None else (row.get('EMAlong') or row.get('emalong')),
+                            'atr': row.get('ATR') if row.get('ATR') is not None else row.get('atr'),
+                            'mfi': row.get('MFI') if row.get('MFI') is not None else row.get('mfi'),
+                            'bollinger_upper': row.get('BBU') if row.get('BBU') is not None else row.get('bollingerupper'),
+                            'bollinger_lower': row.get('BBL') if row.get('BBL') is not None else row.get('bollingerlower'),
                         }
                         indicator_rows.append(r)
                     db.bulk_insert_indicators(stock_id, indicator_rows)
@@ -273,7 +329,7 @@ def register_analysis_callbacks(app):
 
                 analysis_id = db.insert_analysis_result(
                     stock_id=stock_id,
-                    run_ts=datetime.utcnow().isoformat(),
+                    run_ts=datetime.now(timezone.utc).isoformat(),
                     score=store_data.get('total_score'),
                     summary=store_data.get('summary_data'),
                     explanations=store_data.get('explanations_data'),
@@ -315,13 +371,24 @@ def register_analysis_callbacks(app):
             return html.Div("No symbol present in analysis data.",
                             style={'color': '#CCCCCC', 'padding': '10px'})
 
+        cache_key = (symbol.upper(), stored_data.get("period", ""))
+        cached_bullets = _get_cached_ai_insights(cache_key)
+        if cached_bullets is not None:
+            return html.Ul(
+                [html.Li(b, style={'marginBottom': '6px'}) for b in cached_bullets],
+                style={'color': '#FFFFFF', 'paddingLeft': '18px'}
+            )
+
         try:
             facts = _compute_technical_facts(stored_data, symbol)
             bullets = ai_engine.generate_stock_insights(symbol, facts)
             if not isinstance(bullets, list):
                 bullets = [str(bullets)]
+            if bullets and not bullets[0].startswith("AI insight unavailable"):
+                _set_cached_ai_insights(cache_key, bullets)
         except Exception as e:
-            return dbc.Alert(f"AI insights unavailable: {e}", color="warning")
+            logger.error("AI insights callback failed for %s: %s", symbol, e)
+            return dbc.Alert("AI insights are temporarily unavailable. Please try again later.", color="warning")
 
         return html.Ul(
             [html.Li(b, style={'marginBottom': '6px'}) for b in bullets],
@@ -332,7 +399,6 @@ def register_analysis_callbacks(app):
         facts = {}
 
         try:
-            import pandas as pd
             df = pd.DataFrame(stored_data.get('data_df', []))
             idx = pd.to_datetime(stored_data.get('data_df_index', []))
             if not df.empty and len(idx) == len(df):
@@ -369,12 +435,13 @@ def register_analysis_callbacks(app):
                         if abs(vol_change_pct) >= 50:
                             facts['volume_change_pct'] = vol_change_pct
 
-                if len(close) >= 10:
-                    recent_vol = close.pct_change().iloc[-5:].std()
-                    prior_vol = close.pct_change().iloc[-10:-5].std()
+                if len(close) >= 40:
+                    rets = close.pct_change().dropna()
+                    recent_vol = rets.iloc[-10:].std()
+                    prior_vol = rets.iloc[-30:-10].std()
                     if prior_vol and prior_vol > 0:
                         vol_shift_pct = round((recent_vol - prior_vol) / prior_vol * 100, 1)
-                        if abs(vol_shift_pct) >= 15:
+                        if abs(vol_shift_pct) >= 40:
                             facts['volatility_change_pct'] = vol_shift_pct
 
             info = stored_data.get('company_info_dict') or {}
@@ -400,11 +467,15 @@ def register_analysis_callbacks(app):
                     facts['pct_from_52w_low'] = pct_from_low
 
             facts['sector'] = info.get('sector')
+            facts['currency'] = info.get('currency')
             facts['industry'] = info.get('industry')
 
             raw_div_yield = info.get('dividendYield')
-            if raw_div_yield is not None and raw_div_yield >= DIVIDEND_YIELD_MIN_PCT:
-                facts['dividend_yield'] = raw_div_yield
+            if isinstance(raw_div_yield, (int, float)):
+                # yfinance returns either decimal (0.04) or percent (4.0) depending on version/ticker
+                div_yield_pct = raw_div_yield * 100 if 0 < raw_div_yield < 1 else raw_div_yield
+                if div_yield_pct >= DIVIDEND_YIELD_MIN_PCT:
+                    facts['dividend_yield'] = round(div_yield_pct, 2)
             # else: below materiality threshold, omit entirely rather than mention it
 
             # --- FIX 3: normalize short-percent-of-float units ---
@@ -420,7 +491,9 @@ def register_analysis_callbacks(app):
             indicators_df = stored_data.get('indicators_df')
             if indicators_df:
                 last_row = indicators_df[-1]
-                rsi = last_row.get('RSI14') or last_row.get('rsi14')
+                rsi = last_row.get('RSI_14')
+                if rsi is None:
+                    rsi = last_row.get('RSI14') or last_row.get('rsi14')
                 if rsi is not None:
                     facts['rsi'] = round(float(rsi), 1)
                     facts['rsi_label'] = (
@@ -449,7 +522,6 @@ def register_analysis_callbacks(app):
         # Live lookups — best-effort, never break the callback
         try:
             import yfinance as yf
-            import pandas as pd
             t = yf.Ticker(symbol)
             now_ts = pd.Timestamp.now()
 
@@ -534,11 +606,19 @@ def register_analysis_callbacks(app):
 
             try:
                 from news_feed import fetch_headlines
-                headlines = fetch_headlines(symbol=symbol, limit=3)
-                if headlines:
-                    facts['recent_headlines'] = [h.get('title') for h in headlines[:3]]
-            except Exception:
-                pass
+                all_headlines = fetch_headlines(max_headlines=20)
+                if all_headlines:
+                    sym_upper = symbol.upper()
+                    sym_base = sym_upper.split('.')[0]
+                    matched = [
+                        h for h in all_headlines
+                        if sym_upper in (h.get('title') or '').upper()
+                        or (len(sym_base) >= 3 and sym_base in (h.get('title') or '').upper())
+                    ]
+                    selected = matched[:3] if matched else all_headlines[:3]
+                    facts['recent_headlines'] = [h.get('title') for h in selected if h.get('title')]
+            except Exception as e:
+                logger.debug("Headline lookup failed for %s: %s", symbol, e)
 
         except Exception as e:
             print(f"[AI facts] live lookup error for {symbol}: {e}")

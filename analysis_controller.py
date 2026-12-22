@@ -67,8 +67,8 @@ def perform_analysis(symbol, period):
 
         symbol = symbol.upper().strip()
 
-        # Check if symbol looks valid (basic format check)
-        if len(symbol) > 10 or not symbol.replace('.', '').replace('-', '').replace('=', '').isalnum():
+        # Check if symbol looks valid (allow ^ for index tickers)
+        if len(symbol) > 10 or not symbol.replace('.', '').replace('-', '').replace('=', '').replace('^', '').isalnum():
             return create_analysis_error_response(
                 "Invalid Symbol Format",
                 f"'{symbol}' doesn't appear to be a valid stock symbol format."
@@ -243,8 +243,8 @@ def perform_analysis(symbol, period):
             mfi_score, stoch_score, support_res_score, atr_score, div_score, chop_score
         ]
 
-        weights = [weights_dict[k] for k in indicator_names]
         weights_dict = adaptive_scoring_with_chop(indicators, scores, weights_dict)
+        weights = [weights_dict[k] for k in indicator_names]
         contributions = [round(s * w, 2) for s, w in zip(scores, weights)]
         total_score = round(sum(contributions), 2)
 
@@ -269,9 +269,9 @@ def perform_analysis(symbol, period):
             ])
 
             if bull_flags >= 3:
-                total_score = round(total_score * 1.15, 2)
+                total_score = min(10.0, round(total_score * 1.15, 2))
             elif bear_flags >= 3:
-                total_score = round(total_score * 0.85, 2)
+                total_score = max(0.0, round(total_score * 0.85, 2))
         except Exception:
             pass  # Skip amplification if there's an error
 

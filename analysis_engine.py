@@ -35,7 +35,7 @@ def calculate_choppiness_index(data, period=14):
     Calculate Choppiness Index (CHOP)
     """
     try:
-        if len(data) < period + 1:
+        if period <= 1 or len(data) < period + 1:
             return pd.Series(np.nan, index=data.index)
         high = data['High']
         low = data['Low']
@@ -47,8 +47,11 @@ def calculate_choppiness_index(data, period=14):
         sum_tr = true_range.rolling(window=period).sum()
         highest_high = high.rolling(window=period).max()
         lowest_low = low.rolling(window=period).min()
-        chop = 100 * np.log10(sum_tr / (highest_high - lowest_low)) / np.log10(period)
-        return chop.fillna(np.nan)
+        price_range = (highest_high - lowest_low).replace(0, np.nan)
+        ratio = (sum_tr / price_range).replace([np.inf, -np.inf], np.nan)
+        ratio = ratio.where(ratio > 0, np.nan)
+        chop = 100 * np.log10(ratio) / np.log10(period)
+        return chop.replace([np.inf, -np.inf], np.nan)
     except Exception as e:
         print(f"Choppiness Index calculation error: {e}")
         return pd.Series(np.nan, index=data.index)
@@ -77,8 +80,12 @@ def get_fibonacci_table_row(data, lookback=60):
 # --- Core Indicator Analysis Functions ---
 
 def analyze_support_resistance(data):
-    supports, resistances = swing_levels(data)
+    if data is None or data.empty or 'Close' not in data.columns:
+        return 5, "Close: n/a, Sup: n/a, Res: n/a", "Support/Resistance data not available."
     close = data['Close'].iloc[-1]
+    if pd.isna(close) or not np.isfinite(close):
+        return 5, "Close: n/a, Sup: n/a, Res: n/a", "Support/Resistance data invalid."
+    supports, resistances = swing_levels(data)
     supports = [s for s in supports if s > close * 0.5 and s < close]
     resistances = [r for r in resistances if r > close and r < close * 1.5]
     nearest_support = max(supports) if supports else None
@@ -116,7 +123,7 @@ def analyze_choppiness(indicators):
         if 'CHOP' not in indicators.columns or indicators['CHOP'].empty:
             return 5, "Choppiness Index data not available"
         chop = indicators['CHOP'].iloc[-1]
-        if pd.isna(chop):
+        if pd.isna(chop) or not np.isfinite(chop):
             return 5, "Choppiness Index calculation returned NaN"
         if chop >= 61.8:
             explanation = f"CHOP {chop:.1f}: Choppy/sideways market. Trend indicators less reliable."
@@ -133,18 +140,28 @@ def analyze_choppiness(indicators):
 
 
 def analyze_atr(indicators):
-    atr = indicators['ATR'].iloc[-1]
-    mean_atr = indicators['ATR'].mean()
-    if atr > mean_atr * 1.3:
-        explanation = f"ATR is high ({atr:.2f}): market volatile."
-        score = 4
-    elif atr < mean_atr * 0.7:
-        explanation = f"ATR is low ({atr:.2f}): market calm."
-        score = 6
-    else:
-        explanation = f"ATR is normal ({atr:.2f})."
-        score = 5
-    return score, explanation
+    try:
+        if 'ATR' not in indicators.columns or indicators['ATR'].empty:
+            return 5, "ATR data not available."
+        atr_series = indicators['ATR'].replace([np.inf, -np.inf], np.nan).dropna()
+        if atr_series.empty:
+            return 5, "ATR calculation returned NaN."
+        atr = atr_series.iloc[-1]
+        mean_atr = atr_series.mean()
+        if pd.isna(atr) or pd.isna(mean_atr) or not np.isfinite(atr) or not np.isfinite(mean_atr):
+            return 5, "ATR calculation returned invalid values."
+        if atr > mean_atr * 1.3:
+            explanation = f"ATR is high ({atr:.2f}): market volatile."
+            score = 4
+        elif atr < mean_atr * 0.7:
+            explanation = f"ATR is low ({atr:.2f}): market calm."
+            score = 6
+        else:
+            explanation = f"ATR is normal ({atr:.2f})."
+            score = 5
+        return score, explanation
+    except Exception as e:
+        return 5, f"ATR analysis error: {str(e)}"
 
 
 def analyze_rsi(indicators, data):
@@ -332,24 +349,26 @@ def analyze_stochastic(indicators):
 
 
 def adaptive_scoring_with_chop(indicators, base_scores, weights):
-    chop = indicators['CHOP'].iloc[-1] if 'CHOP' in indicators.columns else 50
+    weights = dict(weights)
+    chop = 50.0
+    if 'CHOP' in indicators.columns and not indicators['CHOP'].empty:
+        raw_chop = indicators['CHOP'].iloc[-1]
+        if pd.notna(raw_chop) and np.isfinite(raw_chop):
+            chop = float(raw_chop)
     is_trending = chop <= 38.2
     is_choppy = chop >= 61.8
     if is_trending:
-        weights['EMA'] *= 1.15
-        weights['MACD'] *= 1.15
-        weights['Ichimoku'] *= 1.10
-        weights['RSI'] *= 0.90
-        weights['Stochastic'] *= 0.85
+        for key, factor in (('EMA', 1.15), ('MACD', 1.15), ('Ichimoku', 1.10), ('RSI', 0.90), ('Stochastic', 0.85)):
+            if key in weights:
+                weights[key] *= factor
     elif is_choppy:
-        weights['RSI'] *= 1.15
-        weights['Stochastic'] *= 1.15
-        weights['Bollinger Bands'] *= 1.10
-        weights['EMA'] *= 0.85
-        weights['MACD'] *= 0.85
+        for key, factor in (('RSI', 1.15), ('Stochastic', 1.15), ('Bollinger Bands', 1.10), ('EMA', 0.85), ('MACD', 0.85)):
+            if key in weights:
+                weights[key] *= factor
     total_weight = sum(weights.values())
-    weights = {k: v / total_weight for k, v in weights.items()}
-    return weights
+    if total_weight <= 0 or not np.isfinite(total_weight):
+        return weights
+    return {k: v / total_weight for k, v in weights.items()}
 
 
 def analyze_ema(indicators, data):

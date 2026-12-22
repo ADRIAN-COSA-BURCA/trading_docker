@@ -1,7 +1,9 @@
 # trading_modular/main_code.py
 
 from datetime import datetime
+import datetime as dt_module
 from io import StringIO
+import sqlite3
 
 import pandas as pd
 from dotenv import load_dotenv
@@ -11,16 +13,14 @@ import dash_bootstrap_components as dbc
 import logging
 import plotly.graph_objects as go
 import yfinance as yf
-from dash import dash_table
-from dash import dcc, html
+from dash import dash_table, dcc, html, no_update
 from dash.dependencies import Input, Output, State
 
 import analysis_callbacks
 import db
 from db import (
-    get_previous_close_price, get_latest_volume, get_30day_avg_volume, get_financial_metrics
+    get_previous_close_price, get_latest_volume, get_30day_avg_volume, get_financial_metrics, init_db
 )
-from db import init_db
 from db_favorites import (
     init_favorites_tables,
     get_favorite_lists,
@@ -45,26 +45,10 @@ from charts import (
     create_correlation_price_chart, create_multi_asset_comparison_chart, create_uk_comparison_chart
 )
 
-# Import candlestick analysis
-
-# Import analysis engine
-from analysis_engine import (
-    analyze_golden_death_cross,
-    analyze_ema,
-    # ...
-)
-
 # Import correlation analysis
 from correlation_analysis import (
     fetch_multi_asset_comparison_data,
     fetch_uk_comparison_data,
-    calculate_correlation_matrix,
-    generate_correlation_insights,
-    get_macro_risk_gauge_enhanced,
-    fetch_correlation_assets,
-    fetch_multi_asset_comparison_data,
-    validate_price_data_quality,
-    robust_annualized_vol,
 )
 
 # Import news feed
@@ -88,7 +72,7 @@ from market_ticker import (
 )
 
 from ui_layouts import create_main_layout, create_stats_card_grid
-from ui_components import create_full_financial_chart
+from ui_components import create_full_financial_chart, build_news_feed
 
 from tab_layouts import (
     render_summary_tab,
@@ -106,12 +90,12 @@ server = app.server
 
 analysis_callbacks.register_analysis_callbacks(app)
 
-app.title = "Professional Trading Analysis Platform"
+app.title = "Stock Market Analytics Platform"
 
 # Custom CSS styling
 app.index_string = '''
 <!DOCTYPE html>
-<html>
+<html lang="en">
     <head>
         {%metas%}
         <title>{%title%}</title>
@@ -120,6 +104,7 @@ app.index_string = '''
         
     </head>
     <body>
+        <a href="#main-content" class="skip-link">Skip to main content</a>
         {%app_entry%}
         <footer>
             {%config%}
@@ -295,26 +280,13 @@ def update_active_tab_store(active_tab):
 @app.callback(
     Output('news-scroll-area', 'children'),
     [Input('news-interval', 'n_intervals'),
-     Input('main-tabs', 'active_tab')]
+     Input('main-tabs', 'active_tab')],
+    prevent_initial_call=True
 )
 def update_news_feed(n, active_tab):
     if active_tab != 'news-tab':
-        return no_update  # or dash.exceptions.PreventUpdate
-    headlines = fetch_headlines()
-    headline_divs = []
-    for h in headlines:
-        headline_divs.append(
-            html.Div([
-                html.A(
-                    h["title"], href=h["link"], target="_blank",
-                    style={"color": "#FFFFFF", "fontWeight": "bold", "textDecoration": "none", "marginRight": "10px"}
-                ),
-                html.Span(
-                    f"({h['source']})", style={"color": "#AAAAAA", "fontSize": "11px"}
-                )
-            ], style={"padding": "2px 0", "whiteSpace": "normal"})
-        )
-    return headline_divs
+        return no_update
+    return build_news_feed()
 
 
 
@@ -331,7 +303,8 @@ def update_tab_content_from_store(active_tab, stored_data, stored_active_tab):
     # --- FAVORITES TAB (Always shows mini-tabs, table, delete, etc.) ---
     if active_tab == "favorites-tab":
         fav_lists = get_favorite_lists()
-        tabs_value = f"tab-fav-{fav_lists[0]}" if fav_lists else ""
+        first_list_id = fav_lists[0][0] if fav_lists else ""
+        tabs_value = f"tab-fav-{first_list_id}" if fav_lists else ""
         tabs_children = []
         if fav_lists:
             for list_id, name in fav_lists:
@@ -434,12 +407,14 @@ def update_tab_content_from_store(active_tab, stored_data, stored_active_tab):
     # --- CURRENCY TAB (Does not require analysis data) ---
     if active_tab == "currency-tab":
         return html.Div([
-            html.H4("🌍 Currency Dashboard", style={'marginBottom': '24px'}),
+            html.H2("🌍 Currency Dashboard", style={'marginBottom': '24px', 'fontSize': '1.5rem'}),
             html.Iframe(
                 src="https://stratelligence.ai/#USD",
+                title="Currency Dashboard",
+                sandbox="allow-scripts allow-same-origin allow-popups",
                 style={
                     "width": "100%",
-                    "height": "1000px",  # Adjust the height as needed
+                    "height": "1000px",
                     "border": "none",
                     "backgroundColor": "#0e1117"
                 }
@@ -454,34 +429,31 @@ def update_tab_content_from_store(active_tab, stored_data, stored_active_tab):
                                   style={'textAlign': 'center', 'marginTop': '20px'}))
         raise dash.exceptions.PreventUpdate
 
-    # Common: Parse out everything ONLY ONCE at top!
-    import pandas as pd
-    import plotly.graph_objects as go
+    # Deserialize only the payloads needed by the active tab
     import json
-
-    data = pd.DataFrame.from_records(stored_data['data_df'], index=pd.to_datetime(stored_data['data_df_index']))
-    indicators = pd.DataFrame.from_records(stored_data['indicators_df'], index=pd.to_datetime(stored_data['indicators_df_index']))
-    intraday_data = pd.DataFrame.from_records(stored_data['intraday_data_df'], index=pd.to_datetime(stored_data['intraday_data_df_index']))
-    rsi_fig = go.Figure(json.loads(stored_data['rsi_fig_json']))
 
     company_info_dict = stored_data['company_info_dict']
     symbol = stored_data['symbol']
     period = stored_data['period']
-    summary_data = stored_data['summary_data']
-    explanations_data = stored_data['explanations_data']
-    candlestick_data = stored_data['candlestick_data']
-    mtfa_data = stored_data['mtfa_data']
 
     if active_tab == "summary-tab":
+        data = pd.DataFrame.from_records(stored_data['data_df'], index=pd.to_datetime(stored_data['data_df_index']))
         return render_summary_tab(company_info_dict, data, period, symbol)
     elif active_tab == "financials-tab":
         return render_financials_tab(stored_data, symbol, company_info_dict)
     elif active_tab == "analysis-tab":
-        return render_analysis_tab(mtfa_data, summary_data, explanations_data)
+        return render_analysis_tab(
+            stored_data['mtfa_data'],
+            stored_data['summary_data'],
+            stored_data['explanations_data'],
+        )
     elif active_tab == "charts-tab":
+        data = pd.DataFrame.from_records(stored_data['data_df'], index=pd.to_datetime(stored_data['data_df_index']))
+        indicators = pd.DataFrame.from_records(stored_data['indicators_df'], index=pd.to_datetime(stored_data['indicators_df_index']))
+        rsi_fig = go.Figure(json.loads(stored_data['rsi_fig_json']))
         return render_charts_tab_optimized(data, indicators, rsi_fig)
     elif active_tab == "candlestick-tab":
-        return render_candlestick_tab(candlestick_data)
+        return render_candlestick_tab(stored_data['candlestick_data'])
     elif active_tab == "correlation-tab":
         return render_correlation_tab(stored_data, symbol)
     else:
@@ -493,16 +465,18 @@ def update_tab_content_from_store(active_tab, stored_data, stored_active_tab):
     Output('stats-cards-container', 'children'),
     Input('stats-cards-interval', 'n_intervals'),
     State('stock-symbol', 'value'),
-    prevent_initial_call=False
+    prevent_initial_call=True
 )
 def update_stats_cards(n_intervals, symbol):
-    ticker = yf.Ticker(symbol)
-    info = ticker.info  # Returns the required info dictionary
-    return [
-        create_stats_card_grid(info, None),  # Pass data if used, else None
-        # Always include the interval object to keep refreshing
-        dcc.Interval(id="stats-cards-interval", interval=120 * 1000, n_intervals=n_intervals)
-    ]
+    if not symbol or not isinstance(symbol, str) or not symbol.strip():
+        return no_update
+    try:
+        ticker = yf.Ticker(symbol.strip().upper())
+        info = ticker.info or {}
+        return create_stats_card_grid(info, None)
+    except Exception as e:
+        logger.warning("Failed to refresh stats cards for %s: %s", symbol, e)
+        return no_update
 
 
 # financial functions 10y
@@ -520,17 +494,19 @@ def store_active_financial_data(period, analysis_data):
     if period is None:
         period = "annual"
 
+    # Reuse annual financial data already fetched during handle_analysis_trigger
+    if period == "annual" and analysis_data.get("financial_data"):
+        return analysis_data["financial_data"]
+
     symbol = analysis_data["symbol"]
-    print(f"🏦 Fetching {period} financial data for {symbol}...")
+    logger.info("Fetching %s financial data for %s", period, symbol)
 
     try:
         from data_fetchers import fetch_financial_data
         financial_data = fetch_financial_data(symbol, period)
-        print(
-            f"✅ Financial data fetched: {len(financial_data.get('years', financial_data.get('quarters', [])))} periods")
         return financial_data
     except Exception as e:
-        print(f"❌ Error fetching {period} data for {symbol}: {e}")
+        logger.error("Error fetching %s data for %s: %s", period, symbol, e)
         return {}
 
 
@@ -678,10 +654,6 @@ def update_card_on_hover(hover_data, financial_data, metric_key):
         raise dash.exceptions.PreventUpdate
 
 
-# CALLBACK: Update period store on tab click
-from dash import no_update
-
-
 # financial 3 tabs: annual, quarterly, ttm
 @app.callback(
     Output("financial-period-store", "data"),
@@ -718,10 +690,8 @@ def set_financial_cards_period(n_annual, n_quarterly, n_ttm, current_period):
 # CALLBACK: Update cards section when period or symbol changes
 @app.callback(
     Output("financial-cards-section", "children"),
-    [
-        Input("financial-data-store", "data"),
-        Input("financial-period-store", "data"),
-    ]
+    [Input("financial-data-store", "data")],
+    [State("financial-period-store", "data")],
 )
 def update_financial_cards_section(financial_data, period):
     if not financial_data:
@@ -730,17 +700,12 @@ def update_financial_cards_section(financial_data, period):
     if period is None:
         period = "annual"
 
-    print(f"🔄 Updating financial cards section for period: {period}")
-
     try:
-        # Import all the functions we need
-        from ui_components import create_financial_cards_section, create_financial_card, create_mini_financial_chart
+        from ui_components import create_financial_cards_section
         return create_financial_cards_section(financial_data, period_type=period)
     except Exception as e:
-        print(f"❌ Error creating financial cards section: {e}")
-        import traceback
-        print(f"Full traceback: {traceback.format_exc()}")
-        return html.Div(f"Error loading financial data: {str(e)}")
+        logger.error("Error creating financial cards section: %s", e, exc_info=True)
+        return html.Div("Error loading financial data. Please try again.")
 
 
 
@@ -865,8 +830,18 @@ def toggle_fav_modal(open_click, close_click, confirm_click,
     # Confirm -> work
     if triggered_id == "btn-confirm-add-favorite":
         # 1) Ensure list id (create if user typed a new name)
-        if new_list_name:
-            selected_list_id = create_favorite_list(new_list_name)
+        if new_list_name and new_list_name.strip():
+            clean_name = new_list_name.strip()
+            try:
+                selected_list_id = create_favorite_list(clean_name)
+            except sqlite3.IntegrityError:
+                existing_lists = get_favorite_lists()
+                matched = next((lid for lid, lname in existing_lists if lname == clean_name), None)
+                if matched is not None:
+                    selected_list_id = matched
+                else:
+                    logger.warning("Duplicate favorite list name could not be resolved: %s", clean_name)
+                    return False, no_update, no_update
 
         lists = get_favorite_lists()
         if not selected_list_id:
@@ -1368,16 +1343,20 @@ def delete_stock(active_cell, table_data, current_tab):
     Uses the SAME formatting logic as update_favorites_table.
     """
 
-    if active_cell and active_cell.get("column_id") == "Action":
-        row = table_data[active_cell["row"]]
-        fav_id = row.get("fav_id")
-        print("DELETE ROW DATA:", row)
-        print("Deleting fav_id:", fav_id)
-        if fav_id:
-            delete_favorite_stock(fav_id)
+    if not active_cell or active_cell.get("column_id") != "Action" or not table_data or not current_tab:
+        raise dash.exceptions.PreventUpdate
+
+    row = table_data[active_cell["row"]]
+    fav_id = row.get("fav_id")
+    logger.info("Deleting favorite fav_id=%s", fav_id)
+    if fav_id:
+        delete_favorite_stock(fav_id)
 
     # Get current list id from tab value
-    list_id = int(current_tab.split("-")[-1])
+    try:
+        list_id = int(current_tab.split("-")[-1])
+    except (ValueError, TypeError, AttributeError):
+        raise dash.exceptions.PreventUpdate
     rows = get_favorite_stocks(list_id)
 
     def fmt_volume(x):
@@ -1799,38 +1778,40 @@ for chart_id in chart_ids:
     [Output(f'{chart_id}-load-btn', 'n_clicks', allow_duplicate=True) for chart_id in
      ["price-chart", "fibonacci-chart", "rsi-chart", "choppiness-chart"]],
     [Input('load-high-priority', 'n_clicks')],
+    [State(f'{chart_id}-load-btn', 'n_clicks') for chart_id in
+     ["price-chart", "fibonacci-chart", "rsi-chart", "choppiness-chart"]],
     prevent_initial_call=True
 )
-def load_high_priority_charts(n_clicks):
+def load_high_priority_charts(n_clicks, *current_clicks):
     if n_clicks:
-        return [1, 1, 1, 1]  # Trigger load for high priority charts
-    return [None, None, None, None]
+        return [(c or 0) + 1 for c in current_clicks]
+    return [no_update] * len(current_clicks)
 
 
 # Load All callback
 @app.callback(
     [Output(f'{chart_id}-load-btn', 'n_clicks', allow_duplicate=True) for chart_id in chart_ids],
     [Input('load-all-charts', 'n_clicks')],
+    [State(f'{chart_id}-load-btn', 'n_clicks') for chart_id in chart_ids],
     prevent_initial_call=True
 )
-def load_all_charts(n_clicks):
+def load_all_charts(n_clicks, *current_clicks):
     if n_clicks:
-        # Trigger load for ALL charts
-        return [1] * len(chart_ids)
-    return [None] * len(chart_ids)
+        return [(c or 0) + 1 for c in current_clicks]
+    return [no_update] * len(current_clicks)
 
 
 # Close All callback
 @app.callback(
     [Output(f'{chart_id}-close-btn', 'n_clicks', allow_duplicate=True) for chart_id in chart_ids],
     [Input('close-all-charts', 'n_clicks')],
+    [State(f'{chart_id}-close-btn', 'n_clicks') for chart_id in chart_ids],
     prevent_initial_call=True
 )
-def close_all_charts(n_clicks):
+def close_all_charts(n_clicks, *current_clicks):
     if n_clicks:
-        # Trigger close for ALL charts
-        return [1] * len(chart_ids)
-    return [None] * len(chart_ids)
+        return [(c or 0) + 1 for c in current_clicks]
+    return [no_update] * len(current_clicks)
 
 
 
@@ -1938,34 +1919,38 @@ for chart_id in correlation_chart_ids:
     [Output(f'{chart_id}-load-btn', 'n_clicks', allow_duplicate=True) for chart_id in
      ["multi-asset-comparison-chart", "uk-comparison-chart", "spy-correlation-chart"]],
     [Input('load-high-priority-correlation', 'n_clicks')],
+    [State(f'{chart_id}-load-btn', 'n_clicks') for chart_id in
+     ["multi-asset-comparison-chart", "uk-comparison-chart", "spy-correlation-chart"]],
     prevent_initial_call=True
 )
-def load_high_priority_correlation_charts(n_clicks):
+def load_high_priority_correlation_charts(n_clicks, *current_clicks):
     if n_clicks:
-        return [1, 1, 1]  # Load high priority correlation charts
-    return [None, None, None]
+        return [(c or 0) + 1 for c in current_clicks]
+    return [no_update] * len(current_clicks)
 
 
 @app.callback(
     [Output(f'{chart_id}-load-btn', 'n_clicks', allow_duplicate=True) for chart_id in correlation_chart_ids],
     [Input('load-all-correlation-charts', 'n_clicks')],
+    [State(f'{chart_id}-load-btn', 'n_clicks') for chart_id in correlation_chart_ids],
     prevent_initial_call=True
 )
-def load_all_correlation_charts(n_clicks):
+def load_all_correlation_charts(n_clicks, *current_clicks):
     if n_clicks:
-        return [1] * len(correlation_chart_ids)
-    return [None] * len(correlation_chart_ids)
+        return [(c or 0) + 1 for c in current_clicks]
+    return [no_update] * len(current_clicks)
 
 
 @app.callback(
     [Output(f'{chart_id}-close-btn', 'n_clicks', allow_duplicate=True) for chart_id in correlation_chart_ids],
     [Input('close-all-correlation-charts', 'n_clicks')],
+    [State(f'{chart_id}-close-btn', 'n_clicks') for chart_id in correlation_chart_ids],
     prevent_initial_call=True
 )
-def close_all_correlation_charts(n_clicks):
+def close_all_correlation_charts(n_clicks, *current_clicks):
     if n_clicks:
-        return [1] * len(correlation_chart_ids)
-    return [None] * len(correlation_chart_ids)
+        return [(c or 0) + 1 for c in current_clicks]
+    return [no_update] * len(current_clicks)
 
 
 
@@ -2355,36 +2340,39 @@ for table_id in analysis_table_ids:
 # Bulk operations for analysis tables
 @app.callback(
     [Output(f'{table_id}-load-btn', 'n_clicks', allow_duplicate=True) for table_id in
-     ["indicator-scores-table"]],  # Only high priority
+     ["indicator-scores-table"]],
     [Input('load-high-priority-analysis', 'n_clicks')],
+    [State(f'{table_id}-load-btn', 'n_clicks') for table_id in ["indicator-scores-table"]],
     prevent_initial_call=True
 )
-def load_high_priority_analysis_tables(n_clicks):
+def load_high_priority_analysis_tables(n_clicks, *current_clicks):
     if n_clicks:
-        return [1]  # Load high priority analysis table
-    return [None]
+        return [(c or 0) + 1 for c in current_clicks]
+    return [no_update] * len(current_clicks)
 
 
 @app.callback(
     [Output(f'{table_id}-load-btn', 'n_clicks', allow_duplicate=True) for table_id in analysis_table_ids],
     [Input('load-all-analysis-tables', 'n_clicks')],
+    [State(f'{table_id}-load-btn', 'n_clicks') for table_id in analysis_table_ids],
     prevent_initial_call=True
 )
-def load_all_analysis_tables(n_clicks):
+def load_all_analysis_tables(n_clicks, *current_clicks):
     if n_clicks:
-        return [1] * len(analysis_table_ids)
-    return [None] * len(analysis_table_ids)
+        return [(c or 0) + 1 for c in current_clicks]
+    return [no_update] * len(current_clicks)
 
 
 @app.callback(
     [Output(f'{table_id}-close-btn', 'n_clicks', allow_duplicate=True) for table_id in analysis_table_ids],
     [Input('close-all-analysis-tables', 'n_clicks')],
+    [State(f'{table_id}-close-btn', 'n_clicks') for table_id in analysis_table_ids],
     prevent_initial_call=True
 )
-def close_all_analysis_tables(n_clicks):
+def close_all_analysis_tables(n_clicks, *current_clicks):
     if n_clicks:
-        return [1] * len(analysis_table_ids)
-    return [None] * len(analysis_table_ids)
+        return [(c or 0) + 1 for c in current_clicks]
+    return [no_update] * len(current_clicks)
 
 
 def load_summary_chart(stored_data):
@@ -2688,28 +2676,22 @@ def update_favorites_periodically(n_intervals):
     """Periodic callback to update favorite stocks data"""
     if n_intervals > 0:
         try:
-            import datetime  # ADD THIS IMPORT
-
-            # Update all favorite stocks
             updated_count = update_favorite_stocks_data()
 
             status = {
-                'last_update': datetime.datetime.now().isoformat(),
+                'last_update': dt_module.datetime.now().isoformat(),
                 'updated_count': updated_count,
                 'interval_count': n_intervals
             }
 
-            print(f"✅ Periodic update completed: {updated_count} stocks updated")
-
-            # Trigger favorites table refresh
+            logger.info("Periodic favorites update completed: %s stocks updated", updated_count)
             return status, n_intervals
 
         except Exception as e:
-            import datetime  # ADD THIS IMPORT HERE TOO
-            print(f"❌ Periodic update failed: {e}")
+            logger.error("Periodic favorites update failed: %s", e)
             return {
-                'last_update': datetime.datetime.now().isoformat(),
-                'error': str(e),
+                'last_update': dt_module.datetime.now().isoformat(),
+                'error': 'Update failed',
                 'interval_count': n_intervals
             }, n_intervals
 
@@ -2828,10 +2810,9 @@ def toggle_key_interpretations(load_click, minimize_click, close_click, is_open,
     Input('widget-ticker-interval', 'n_intervals')
 )
 def update_time_location(n_intervals):
-    import datetime
-    now = datetime.datetime.now()
+    now = dt_module.datetime.now()
     time_str = now.strftime('%H:%M:%S')
-    location_str = "London, UK"  # Replace with actual location logic
+    location_str = "London, UK"
     return time_str, location_str
 
 

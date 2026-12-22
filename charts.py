@@ -1,9 +1,9 @@
 # trading_modular/charts.py
 
 import plotly.graph_objects as go
-import subtitle
 from plotly.subplots import make_subplots
 import pandas as pd
+import numpy as np
 
 
 
@@ -13,7 +13,15 @@ def create_correlation_price_chart(price_data, primary_symbol, comparison_symbol
     Creates a line chart comparing the normalized percentage change of two assets.
     Normalization allows for an apples-to-apples comparison of performance.
     """
-    df = price_data[[primary_symbol, comparison_symbol]].copy()
+    df = price_data[[primary_symbol, comparison_symbol]].dropna().copy()
+    if df.empty or (df.iloc[0] == 0).any():
+        fig = go.Figure()
+        fig.update_layout(
+            title=f"Insufficient data: {primary_symbol} vs. {comparison_symbol}",
+            template='plotly_dark',
+            height=350,
+        )
+        return fig
     # Normalize data to start at a common baseline (100)
     normalized_df = (df / df.iloc[0]) * 100
 
@@ -140,7 +148,7 @@ def create_uk_comparison_chart(price_data, primary_symbol):
         for symbol, config in uk_assets.items():
             if symbol in latest_perf:
                 asset_perf = latest_perf[symbol] - 100
-                performance_text.append(f"{config['name'].split()[0]}: {asset_perf:+.1f}%")
+                performance_text.append(f"{config['name']}: {asset_perf:+.1f}%")
         subtitle = " | Current Performance: " + " | ".join(performance_text)
     else:
         subtitle = ""
@@ -205,6 +213,7 @@ def create_multi_asset_comparison_chart(price_data, primary_symbol):
 
     if len(available_assets) < 2:
         # Return empty figure if insufficient data
+        subtitle = "Insufficient data for comparison"
         fig = go.Figure()
         fig.update_layout(
             title=dict(
@@ -461,12 +470,16 @@ def create_price_chart(data, indicators):
     ), row=1, col=1)
 
     # Y-Axis Padding
-    min_val = min(data['Low'].min(), indicators['SMA_50'].min(), indicators['SMA_200'].min())
-    max_val = max(data['High'].max(), indicators['SMA_50'].max(), indicators['SMA_200'].max())
-    padding = (max_val - min_val) * 0.15
-    y_range = [min_val - padding, max_val + padding]
+    combined_vals = pd.concat([data['Low'], data['High'], indicators['SMA_50'], indicators['SMA_200']]).dropna()
+    combined_vals = combined_vals[np.isfinite(combined_vals)]
+    y_range = None
+    if not combined_vals.empty:
+        min_val = float(combined_vals.min())
+        max_val = float(combined_vals.max())
+        padding = (max_val - min_val) * 0.15 if max_val != min_val else abs(max_val) * 0.05 or 1.0
+        y_range = [min_val - padding, max_val + padding]
 
-    colors = ['red' if data['Close'].iloc[i] < data['Open'].iloc[i] else 'green' for i in range(len(data))]
+    colors = np.where(data['Close'] < data['Open'], 'red', 'green')
     fig.add_trace(go.Bar(x=data.index, y=data['Volume'], name='Volume', marker_color=colors), row=2, col=1)
 
     fig.update_layout(
@@ -477,7 +490,8 @@ def create_price_chart(data, indicators):
         legend=dict(orientation="h", yanchor="bottom", y=-0.25, xanchor="center", x=0.5),
         margin=dict(b=100)
     )
-    fig.update_yaxes(range=y_range, row=1, col=1)
+    if y_range is not None:
+        fig.update_yaxes(range=y_range, row=1, col=1)
 
     return fig
 
@@ -581,14 +595,19 @@ def create_macd_chart(indicators):
 
     # Y-Axis Padding for MACD lines
     combined_series = pd.concat([indicators['MACD'], indicators['MACDs']]).dropna()
-    min_val, max_val = combined_series.min(), combined_series.max()
-    padding = (max_val - min_val) * 0.15
-    fig.update_yaxes(range=[min_val - padding, max_val + padding], row=1, col=1)
+    combined_series = combined_series[np.isfinite(combined_series)]
+    if not combined_series.empty:
+        min_val, max_val = float(combined_series.min()), float(combined_series.max())
+        padding = (max_val - min_val) * 0.15 if max_val != min_val else abs(max_val) * 0.05 or 1.0
+        fig.update_yaxes(range=[min_val - padding, max_val + padding], row=1, col=1)
 
     # Y-Axis Padding for Histogram
-    min_hist, max_hist = indicators['MACDh'].min(), indicators['MACDh'].max()
-    padding_hist = (max_hist - min_hist) * 0.15
-    fig.update_yaxes(range=[min_hist - padding_hist, max_hist + padding_hist], row=2, col=1)
+    hist_series = indicators['MACDh'].dropna()
+    hist_series = hist_series[np.isfinite(hist_series)]
+    if not hist_series.empty:
+        min_hist, max_hist = float(hist_series.min()), float(hist_series.max())
+        padding_hist = (max_hist - min_hist) * 0.15 if max_hist != min_hist else abs(max_hist) * 0.05 or 1.0
+        fig.update_yaxes(range=[min_hist - padding_hist, max_hist + padding_hist], row=2, col=1)
 
     return fig
 
@@ -607,16 +626,20 @@ def create_bollinger_bands_chart(data, indicators):
                              name='Middle Band (SMA 20)'))
 
     # Y-Axis Padding
-    min_val = min(data['Low'].min(), indicators['BBL'].min())
-    max_val = max(data['High'].max(), indicators['BBU'].max())
-    padding = (max_val - min_val) * 0.15
+    combined_bb = pd.concat([data['Low'], data['High'], indicators['BBL'], indicators['BBU']]).dropna()
+    combined_bb = combined_bb[np.isfinite(combined_bb)]
+    yaxis_cfg = {}
+    if not combined_bb.empty:
+        min_val, max_val = float(combined_bb.min()), float(combined_bb.max())
+        padding = (max_val - min_val) * 0.15 if max_val != min_val else abs(max_val) * 0.05 or 1.0
+        yaxis_cfg = dict(range=[min_val - padding, max_val + padding])
 
     fig.update_layout(
         title="Bollinger Bands",
         yaxis_title="Price",
         height=400,
         template='plotly_dark',
-        yaxis=dict(range=[min_val - padding, max_val + padding]),
+        yaxis=yaxis_cfg,
         legend=dict(orientation="h", yanchor="bottom", y=-0.3, xanchor="center", x=0.5),
         margin=dict(b=80)
     )
@@ -696,15 +719,19 @@ def create_ema_chart(data, indicators):
 
     # Y-Axis Padding
     combined_series = pd.concat([data['Close'], indicators['EMA_short'], indicators['EMA_long']]).dropna()
-    min_val, max_val = combined_series.min(), combined_series.max()
-    padding = (max_val - min_val) * 0.15
+    combined_series = combined_series[np.isfinite(combined_series)]
+    yaxis_cfg = {}
+    if not combined_series.empty:
+        min_val, max_val = float(combined_series.min()), float(combined_series.max())
+        padding = (max_val - min_val) * 0.15 if max_val != min_val else abs(max_val) * 0.05 or 1.0
+        yaxis_cfg = dict(range=[min_val - padding, max_val + padding])
 
     fig.update_layout(
         title="Exponential Moving Averages (EMA)",
         yaxis_title="Price",
         height=400,
         template='plotly_dark',
-        yaxis=dict(range=[min_val - padding, max_val + padding]),
+        yaxis=yaxis_cfg,
         legend=dict(orientation="h", yanchor="bottom", y=-0.3, xanchor="center", x=0.5),
         margin=dict(b=80)
     )
@@ -732,15 +759,19 @@ def create_ichimoku_chart(data, indicators):
         indicators['ICHIMOKU_SPANA'],
         indicators['ICHIMOKU_SPANB']
     ]).dropna()
-    min_val, max_val = combined_series.min(), combined_series.max()
-    padding = (max_val - min_val) * 0.15
+    combined_series = combined_series[np.isfinite(combined_series)]
+    yaxis_cfg = {}
+    if not combined_series.empty:
+        min_val, max_val = float(combined_series.min()), float(combined_series.max())
+        padding = (max_val - min_val) * 0.15 if max_val != min_val else abs(max_val) * 0.05 or 1.0
+        yaxis_cfg = dict(range=[min_val - padding, max_val + padding])
 
     fig.update_layout(
         title="Ichimoku Cloud",
         yaxis_title="Price",
         height=500,
         template='plotly_dark',
-        yaxis=dict(range=[min_val - padding, max_val + padding]),
+        yaxis=yaxis_cfg,
         legend=dict(orientation="h", yanchor="bottom", y=-0.3, xanchor="center", x=0.5),
         margin=dict(b=100)
     )
@@ -777,15 +808,19 @@ def create_atr_chart(indicators):
 
     # Y-Axis Padding
     atr_series = indicators['ATR'].dropna()
-    min_val, max_val = atr_series.min(), atr_series.max()
-    padding = (max_val - min_val) * 0.15
+    atr_series = atr_series[np.isfinite(atr_series)]
+    yaxis_cfg = {}
+    if not atr_series.empty:
+        min_val, max_val = float(atr_series.min()), float(atr_series.max())
+        padding = (max_val - min_val) * 0.15 if max_val != min_val else abs(max_val) * 0.05 or 1.0
+        yaxis_cfg = dict(range=[min_val - padding, max_val + padding])
 
     fig.update_layout(
         title="Average True Range (ATR)",
         yaxis_title="ATR",
         height=400,
         template='plotly_dark',
-        yaxis=dict(range=[min_val - padding, max_val + padding]),
+        yaxis=yaxis_cfg,
         legend=dict(orientation="h", yanchor="bottom", y=-0.3, xanchor="center", x=0.5),
         margin=dict(b=80)
     )
@@ -800,7 +835,6 @@ def calculate_rolling_correlation(price_data, base_symbol, compare_symbol, windo
     return returns[base_symbol].rolling(window).corr(returns[compare_symbol])
 
 def create_rolling_correlation_chart(price_data, base_symbol, compare_symbol, window=63):
-    import plotly.graph_objects as go
     rcorr = calculate_rolling_correlation(price_data, base_symbol, compare_symbol, window)
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=rcorr.index, y=rcorr,

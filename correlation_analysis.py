@@ -26,12 +26,19 @@ def fetch_uk_comparison_data(primary_symbol, period):
 
 
 
-def fetch_correlation_assets(primary_symbol, period, assets_to_compare=['SPY', '^VIX', 'GC=F', 'JPY=X', 'JNK', 'IEF']):
+def fetch_correlation_assets(primary_symbol, period, assets_to_compare=None):
     """Enhanced version that ensures primary symbol is included"""
+    if assets_to_compare is None:
+        assets_to_compare = ['SPY', '^VIX', 'GC=F', 'JPY=X', 'JNK', 'IEF']
     all_symbols = [primary_symbol] + [asset for asset in assets_to_compare if asset != primary_symbol]
 
     try:
-        data = yf.download(all_symbols, period=period, auto_adjust=True)['Close']
+        downloaded = yf.download(all_symbols, period=period, auto_adjust=True, progress=False)
+        if downloaded is None or downloaded.empty:
+            return pd.DataFrame()
+        data = downloaded['Close']
+        if isinstance(data, pd.Series):
+            data = data.to_frame(name=all_symbols[0])
 
         # Ensure primary symbol column exists
         if primary_symbol not in data.columns:
@@ -135,18 +142,11 @@ def validate_beta_calculation(returns, stock_col, spy_beta):
 def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_breakdown=None, overall_score=None):
 
     insights = {}
+    if correlation_matrix is None or correlation_matrix.empty or primary_symbol not in correlation_matrix.index:
+        return insights
 
-    # --- 1. Refined Analysis vs. Market (SPY) ---
-    corr_spy = correlation_matrix.loc[primary_symbol, 'SPY']
-    if 'SPY' in correlation_matrix.columns:
-        # This should match the corrected beta calculation from get_macro_risk_gauge_enhanced
-        spy_std = correlation_matrix.loc['SPY', 'SPY']  # This is 1.0, need actual std
-        stock_std = correlation_matrix.loc[primary_symbol, primary_symbol]  # This is 1.0, need actual std
-
-        # We need the actual standard deviations, not from correlation matrix
-        # This is why we should pass additional parameters to this function
     # --- 1. ENHANCED Market Relationship Analysis (vs. SPY) ---
-    corr_spy = correlation_matrix.loc[primary_symbol, 'SPY']
+    corr_spy = float(correlation_matrix.loc[primary_symbol, 'SPY']) if 'SPY' in correlation_matrix.columns else 0.0
 
     # Calculate additional metrics for more comprehensive analysis
     if gauge_breakdown:
@@ -166,7 +166,7 @@ def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_brea
     }
 
     # Enhanced SPY analysis structure - CORRECTED VERSION
-    if corr_spy > 0.7:
+    if corr_spy > 0.7 or actual_beta >= 1.5:
         spy_analysis[
             "summary"] = f"**STRONG MARKET FOLLOWER** - High correlation ({corr_spy:.2f}) indicates this asset amplifies market movements significantly."
         spy_analysis["details"] = [
@@ -254,7 +254,7 @@ def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_brea
             f"💼 **Core Holding Potential**: Suitable as stable portfolio component"
         ]
 
-    elif corr_spy >= -0.15:  # Near-zero range: -0.15 to +0.15
+    elif corr_spy >= -0.15:
         spy_analysis[
             "summary"] = f"**MARKET INDEPENDENT** - Near-zero correlation ({corr_spy:.2f}) indicates completely independent price drivers."
         spy_analysis["details"] = [
@@ -276,6 +276,25 @@ def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_brea
             f"💼 **Core Alternative**: Could serve as market-neutral core holding"
         ]
 
+    elif corr_spy < 0 and gauge_breakdown and gauge_breakdown.get('Beta_R2', 1.0) < 0.15:
+        spy_analysis[
+            "summary"] = f"**WEAK, UNSTABLE MARKET LINK** - Correlation ({corr_spy:.2f}) is slightly negative but explains little of the price movement."
+        spy_analysis["details"] = [
+            f"📉 **Low Market Influence**: Only {market_risk_pct:.0f}% of variance is explained by the market",
+            f"🔄 **Sign Not Reliable**: β={actual_beta:.2f} can flip between periods at this R²",
+            f"📊 **Other Drivers**: Sector rotation, news and company factors dominate in this window",
+            f"⚖️ **Not a Hedge**: Do not treat this as proven inverse behaviour"
+        ]
+        spy_analysis["trading_implications"] = [
+            "🔍 **Confirm Over Longer Periods**: Re-run on 1y, 2y and 5y before drawing conclusions",
+            "📈 **Fundamentals First**: Company and sector analysis matter more than market timing here",
+            "⏰ **Don't Time Against the Market**: The inverse link is too weak to trade on"
+        ]
+        spy_analysis["portfolio_impact"] = [
+            "🛡️ **Diversification Benefit**: Low market link may help, but is unproven",
+            "🎯 **Moderate Sizing**: Size by volatility, not by the negative sign"
+        ]
+    
     elif corr_spy >= -0.3:  # Weak negative correlation: -0.3 to -0.15
         spy_analysis[
             "summary"] = f"**WEAK INVERSE RELATIONSHIP** - Slight negative correlation ({corr_spy:.2f}) suggests mild contrarian characteristics."
@@ -325,7 +344,7 @@ def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_brea
         vix_corr = gauge_breakdown['VIX_Corr']
         if abs(vix_corr) > 0.2:
             spy_analysis["details"].append(
-                f"🌪️ **Fear Sensitivity**: VIX correlation of {vix_corr:.2f} {'indicates crisis vulnerability' if vix_corr > 0 else 'suggests defensive qualities'}")
+                f"🌪️ **Fear Sensitivity**: VIX correlation of {vix_corr:.2f} {'suggests defensive/hedge qualities (tends to rise with fear)' if vix_corr > 0 else 'indicates crisis sensitivity (tends to fall when fear spikes)'}")
 
     # Add final strategic assessment
     if corr_spy > 0.5:
@@ -340,7 +359,10 @@ def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_brea
     insights['spy'] = spy_analysis
 
     # --- 2. Refined Analysis vs. Volatility (^VIX) ---
-    corr_vix = correlation_matrix.loc[primary_symbol, '^VIX']
+    if '^VIX' not in correlation_matrix.columns:
+        corr_vix = 0.0
+    else:
+        corr_vix = float(correlation_matrix.loc[primary_symbol, '^VIX'])
     vix_analysis = {
         "title": f"Fear Sensitivity (vs. VIX): {corr_vix:.2f}",
         "summary": "", "details": []
@@ -351,26 +373,24 @@ def generate_correlation_insights(correlation_matrix, primary_symbol, gauge_brea
             "👉 **Behavior:** Likely to experience significant price drops when the VIX (fear index) spikes.",
             "👉 **Strategy:** This is a classic 'risk-on' asset. Extreme caution is advised when volatility is rising."]
     elif corr_vix < -0.2:
-        vix_analysis[
-            "summary"] = "The stock has a **moderate sensitivity to market fear** (moderate inverse correlation)."
+        vix_analysis["summary"] = "The stock has a **moderate sensitivity to market fear** (moderate inverse correlation)."
         vix_analysis["details"] = [
             "👉 **Behavior:** Tends to weaken during periods of rising market fear, but not as severely as high-beta assets.",
             "👉 **Strategy:** Performance will likely be challenged during 'risk-off' periods."]
-    elif corr_vix < 0.1:
-        vix_analysis[
-            "summary"] = "The stock shows **low sensitivity and resilience to market fear** (negligible correlation)."
+    elif corr_vix <= 0.3:
+        vix_analysis["summary"] = "The stock shows **low sensitivity to market fear** (weak or negligible correlation)."
         vix_analysis["details"] = [
-            "👉 **Behavior:** Demonstrates resilience and is less likely to be sold off aggressively during periods of panic.",
-            "👉 **Strategy:** Can be considered a relative 'safe haven' among equities during volatile market phases."]
+            "👉 **Behavior:** Price is not meaningfully driven by VIX moves; it is less likely to be sold off aggressively during panic.",
+            "👉 **Strategy:** Treat as relatively resilient, but this is one window of data, not proof of safe-haven behaviour."]
     else:
         vix_analysis["summary"] = "The stock has an **unusual positive correlation with the VIX**."
         vix_analysis["details"] = [
             "👉 **Behavior:** It tends to rise when market fear increases. This is a rare and defensive characteristic.",
-            "👉 **Strategy:** Could be a unique hedge. Investigate if the company benefits from volatility (e.g., a brokerage or exchange)."]
+            "👉 **Strategy:** Could be a genuine hedge. Check whether the company benefits from volatility (e.g. a broker or exchange)."]
     insights['vix'] = vix_analysis
 
     # --- 3. Refined Analysis vs. Safe Haven (Gold, GC=F) ---
-    corr_gold = correlation_matrix.loc[primary_symbol, 'GC=F']
+    corr_gold = float(correlation_matrix.loc[primary_symbol, 'GC=F']) if 'GC=F' in correlation_matrix.columns else 0.0
     gold_analysis = {
         "title": f"Macro Influence (vs. Gold): {corr_gold:.2f}",
         "summary": "", "details": []
@@ -464,305 +484,153 @@ def validate_price_data_quality(price_data, primary_symbol):
 
 def enhanced_beta_calculation(returns, stock_col, spy_col='SPY', min_periods=60):
     """
-    Enhanced beta calculation with multiple validation methods, data quality checks,
-    comprehensive sector-specific adjustments, and behavioral pattern analysis.
-
-    FIXED: Ensures proper beta calculation and prevents 0.0 returns
+    Beta from OLS regression on aligned daily returns (falls back to median of
+    alternative estimators only if the regression is unusable).
+    Sector ranges are used for warnings and as a fallback only, never to overwrite data.
     """
+    def sector_fallback(tag):
+        sector_name, profile = detect_sector_and_get_minimums(stock_col)
+        beta = (profile['min_beta'] + profile['max_beta']) / 2
+        print(f"📊 Using sector fallback beta: {beta:.3f} for {sector_name}")
+        return beta, f"{tag}_{sector_name}"
+
     try:
-        from sklearn.linear_model import LinearRegression
-        import numpy as np
+        if spy_col not in returns.columns or stock_col not in returns.columns:
+            return sector_fallback("fallback_no_market_data")
 
-        if spy_col not in returns.columns:
-            print(f"⚠️ No {spy_col} data available for beta calculation")
-            # Return sector minimum instead of 0.0
-            sector_name, sector_profile = detect_sector_and_get_minimums(stock_col)
-            fallback_beta = (sector_profile['min_beta'] + sector_profile['max_beta']) / 2
-            print(f"📊 Using sector fallback beta: {fallback_beta:.3f} for {sector_name}")
-            return fallback_beta, f"fallback_sector_{sector_name}"
+        aligned = returns[[stock_col, spy_col]].dropna()
+        if len(aligned) < min_periods:
+            return sector_fallback("fallback_insufficient_data")
 
-        if len(returns) < min_periods:
-            print(f"⚠️ Insufficient data for beta calculation: {len(returns)} periods")
-            # Return sector minimum instead of 0.0
-            sector_name, sector_profile = detect_sector_and_get_minimums(stock_col)
-            fallback_beta = (sector_profile['min_beta'] + sector_profile['max_beta']) / 2
-            print(f"📊 Using sector fallback beta: {fallback_beta:.3f} for {sector_name}")
-            return fallback_beta, f"fallback_insufficient_data"
+        y = aligned[stock_col].values
+        x = aligned[spy_col].values
 
-        # Clean and align data with proper date matching
-        aligned_data = returns[[stock_col, spy_col]].dropna()
+        market_var = np.var(x, ddof=1)
+        if market_var <= 1e-10:
+            return sector_fallback("fallback_zero_market_var")
 
-        if len(aligned_data) < min_periods:
-            print(f"⚠️ Insufficient aligned data: {len(aligned_data)} periods")
-            # Return sector minimum instead of 0.0
-            sector_name, sector_profile = detect_sector_and_get_minimums(stock_col)
-            fallback_beta = (sector_profile['min_beta'] + sector_profile['max_beta']) / 2
-            print(f"📊 Using sector fallback beta: {fallback_beta:.3f} for {sector_name}")
-            return fallback_beta, f"fallback_aligned_data"
+        covariance_beta = np.cov(y, x)[0, 1] / market_var                    # == OLS slope
+        corr = np.corrcoef(y, x)[0, 1]
+        vol_adjusted_beta = corr * (np.std(y, ddof=1) / np.std(x, ddof=1))   # same value, kept as a sanity check
 
-        stock_returns = aligned_data[stock_col]
-        market_returns = aligned_data[spy_col]
-
-        # Method 1: OLS Regression Beta (Most Accurate)
-        X = market_returns.values.reshape(-1, 1)
-        y = stock_returns.values
-
-        reg_model = LinearRegression().fit(X, y)
-        regression_beta = reg_model.coef_[0]
-        r_squared = reg_model.score(X, y)
-
-        # Method 2: Covariance-based Beta (backup)
-        covariance = np.cov(stock_returns, market_returns)[0, 1]
-        market_variance = np.var(market_returns, ddof=1)
-        covariance_beta = covariance / market_variance if market_variance > 1e-10 else 0.0
-
-        # Method 3: Rolling Beta (Last 6 months)
-        if len(aligned_data) >= 126:
-            recent_data = aligned_data.tail(126)
-            recent_cov = np.cov(recent_data[stock_col], recent_data[spy_col])[0, 1]
-            recent_var = np.var(recent_data[spy_col], ddof=1)
-            rolling_beta = recent_cov / recent_var if recent_var > 1e-10 else covariance_beta
+        if len(aligned) >= 126:
+            recent = aligned.tail(126)
+            rv = np.var(recent[spy_col], ddof=1)
+            rolling_beta = np.cov(recent[stock_col], recent[spy_col])[0, 1] / rv if rv > 1e-10 else covariance_beta
         else:
             rolling_beta = covariance_beta
 
-        # Method 4: Volatility-Adjusted Beta (for extreme volatility cases)
-        stock_vol = stock_returns.std()
-        market_vol = market_returns.std()
-        if stock_vol > 0 and market_vol > 0:
-            correlation = np.corrcoef(stock_returns, market_returns)[0, 1]
-            vol_adjusted_beta = correlation * (stock_vol / market_vol)
+        # Primary: full-sample OLS beta. Use median only if it is non-finite or implausible.
+        candidates = [b for b in (covariance_beta, rolling_beta, vol_adjusted_beta)
+                      if np.isfinite(b) and -5.0 <= b <= 5.0]
+        if not candidates:
+            return sector_fallback("fallback_no_valid")
+
+        if np.isfinite(covariance_beta) and abs(covariance_beta) <= 5.0:
+            final_beta, method = float(covariance_beta), "regression"
         else:
-            vol_adjusted_beta = covariance_beta
+            final_beta, method = float(np.median(candidates)), "median_composite"
 
-        # Validation and final selection
-        beta_estimates = [regression_beta, covariance_beta, rolling_beta, vol_adjusted_beta]
-        valid_betas = [b for b in beta_estimates if -5.0 <= b <= 5.0 and not np.isnan(b)]
+        # Informational sector check only (no clamping)
+        sector_name, profile = detect_sector_and_get_minimums(stock_col, returns_data=returns, stock_col=stock_col)
+        if not (profile['min_beta'] <= abs(final_beta) <= profile['max_beta']):
+            print(f"ℹ️ {stock_col} beta {final_beta:.2f} is outside typical {sector_name} range "
+                  f"{profile['min_beta']:.2f}-{profile['max_beta']:.2f} (kept as measured)")
 
-        if not valid_betas:
-            print("⚠️ No valid beta estimates - using sector fallback")
-            sector_name, sector_profile = detect_sector_and_get_minimums(stock_col)
-            fallback_beta = (sector_profile['min_beta'] + sector_profile['max_beta']) / 2
-            return fallback_beta, f"fallback_no_valid"
-
-        # Use regression beta as primary, fallback to median of valid estimates
-        if abs(regression_beta) <= 3.0 and not np.isnan(regression_beta):
-            preliminary_beta = regression_beta
-            beta_method = "regression"
-        else:
-            preliminary_beta = np.median(valid_betas)
-            beta_method = "median_composite"
-
-        print(f"📊 Preliminary beta: {preliminary_beta:.3f} (method: {beta_method}, R²: {r_squared:.3f})")
-
-        # Apply comprehensive sector-specific validation and adjustments
-        sector_name, sector_profile = detect_sector_and_get_minimums(
-            stock_col, returns_data=returns, stock_col=stock_col
-        )
-
-        min_beta = sector_profile['min_beta']
-        max_beta = sector_profile['max_beta']
-        typical_corr = sector_profile['typical_correlation']
-        min_correlation = sector_profile['min_correlation']
-
-        print(f"📊 Sector analysis: {sector_name}")
-        print(f"   Expected beta: {min_beta:.2f}-{max_beta:.2f}")
-        print(f"   Expected correlation: {typical_corr:.2f} (min: {min_correlation:.2f})")
-
-        if stock_vol > 0 and market_vol > 0:
-            correlation = np.corrcoef(stock_returns, market_returns)[0, 1]
-            print(f"   Actual correlation: {correlation:.3f}")
-        else:
-            correlation = 0.0
-
-        # Store original beta for comparison
-        original_beta = preliminary_beta
-        final_beta = preliminary_beta
-
-        # CRITICAL FIX: Ensure minimum beta is enforced
-        if abs(final_beta) < 0.01:  # Essentially zero
-            final_beta = min_beta
-            print(f"⚠️ Beta too close to zero {original_beta:.3f} → enforcing minimum {min_beta:.2f}")
-        elif final_beta < min_beta and final_beta > 0:
-            final_beta = min_beta
-            print(f"⚠️ Beta below sector minimum {original_beta:.3f} → adjusted to {min_beta:.2f}")
-        elif final_beta > -min_beta and final_beta < 0:
-            final_beta = -min_beta  # For negative betas
-            print(f"⚠️ Negative beta too small {original_beta:.3f} → adjusted to {-min_beta:.2f}")
-        elif final_beta > max_beta:
-            final_beta = max_beta
-            print(f"⚠️ Beta above sector maximum {original_beta:.3f} → adjusted to {max_beta:.2f}")
-        elif final_beta < -max_beta:
-            final_beta = -max_beta
-            print(f"⚠️ Negative beta below sector minimum {original_beta:.3f} → adjusted to {-max_beta:.2f}")
-
-        # Final validation - ensure we never return exactly 0.0
-        if abs(final_beta) < 0.01:
-            final_beta = min_beta if final_beta >= 0 else -min_beta
-            print(f"🚨 CRITICAL FIX: Preventing zero beta → {final_beta:.3f}")
-
-        print(f"✅ Final validated beta: {final_beta:.3f}")
-        print(f"   Sector: {sector_name}")
-        print(f"   Method: {beta_method} with sector adjustments")
-
+        print(f"✅ Beta: {final_beta:.3f} | rolling(6m): {rolling_beta:.3f} | corr: {corr:.3f} | method: {method}")
         return final_beta, f"success_{sector_name}"
 
     except Exception as e:
         print(f"❌ Beta calculation error: {e}")
-        import traceback
-        print(f"   Traceback: {traceback.format_exc()}")
-        # Return sector fallback instead of 0.0
         try:
-            sector_name, sector_profile = detect_sector_and_get_minimums(stock_col)
-            fallback_beta = (sector_profile['min_beta'] + sector_profile['max_beta']) / 2
-            print(f"📊 Error fallback beta: {fallback_beta:.3f} for {sector_name}")
-            return fallback_beta, f"error_fallback"
-        except:
-            return 0.5, "error_default"  # Last resort - use 0.5 instead of 0.0
+            return sector_fallback("error_fallback")
+        except Exception:
+            return 0.5, "error_default"
 
 
 def get_macro_risk_gauge_enhanced(price_data, primary_symbol=None):
     """
-    Enhanced macro risk gauge with improved beta calculation, data validation,
-    and sector-specific adjustments
-
-    FIXED: Proper risk decomposition and beta usage
+    Macro risk gauge with a proper variance decomposition:
+      Market %        = R² of stock vs SPY (beta² * market_var / stock_var)
+      Idiosyncratic % = 100 - Market %
+      Safe_Haven_%    = separate defensive score (0-50), NOT part of the 100% split
     """
     try:
         if len(price_data) < 63:
             return 50, '#888888', 'Neutral: Not enough data', {}
 
-        # Validate and potentially correct price data
-        is_valid, validation_msg, corrected_data = validate_and_correct_price_data(price_data, primary_symbol)
+        market_indices = ['SPY', '^VIX', 'GC=F', 'JNK', 'IEF', 'JPY=X']
+        stock_col = primary_symbol if primary_symbol else next(
+            (c for c in price_data.columns if c not in market_indices), None
+        )
+        if not stock_col:
+            return 50, '#888888', 'Neutral: No stock column found', {}
 
+        is_valid, validation_msg, corrected_data = validate_and_correct_price_data(price_data, stock_col)
         if not is_valid:
             return 50, '#888888', f'Data Error: {validation_msg}', {}
-
         print(f"📊 {validation_msg}")
-
-        # Use corrected data for calculations
-        market_indices = ['SPY', '^VIX', 'GC=F', 'JNK', 'IEF', 'JPY=X']
-        stock_col = primary_symbol if primary_symbol else \
-            [c for c in corrected_data.columns if c not in market_indices][0]
 
         returns = corrected_data.pct_change().dropna()
 
-        # Enhanced volatility calculation
         stock_vol = enhanced_volatility_calculation(returns, stock_col, annualized=True)
-
         if np.isnan(stock_vol):
             return 50, '#888888', 'Volatility calculation failed', {}
 
-        # Enhanced beta calculation with sector-specific validation
-        if 'SPY' in returns.columns:
+        # --- Beta (measured, not clamped) ---
+        has_spy = 'SPY' in returns.columns
+        if has_spy:
             spy_beta, beta_status = enhanced_beta_calculation(returns, stock_col, 'SPY')
             print(f"📊 Beta calculation status: {beta_status}")
         else:
-            # If no SPY data, use sector average beta
             sector_name, sector_profile = detect_sector_and_get_minimums(stock_col)
             spy_beta = (sector_profile['min_beta'] + sector_profile['max_beta']) / 2
             print(f"⚠️ No SPY data - using sector average beta: {spy_beta:.3f}")
 
-        # CRITICAL FIX: Ensure spy_beta is never zero for risk calculations
-        if abs(spy_beta) < 0.01:
-            sector_name, sector_profile = detect_sector_and_get_minimums(stock_col)
-            spy_beta = sector_profile['min_beta']
-            print(f"🚨 CRITICAL: Beta was ~0, using sector minimum: {spy_beta:.3f}")
-
-        # Enhanced correlation calculations
-        correlations = enhanced_correlation_calculation(
-            returns, stock_col, ['^VIX', 'GC=F'], window=126
-        )
+        # --- Correlations to VIX / Gold ---
+        correlations = enhanced_correlation_calculation(returns, stock_col, ['^VIX', 'GC=F'], window=126)
         vix_corr = correlations.get('^VIX', 0.0)
         gold_corr = correlations.get('GC=F', 0.0)
+        print(f"📊 Correlations: VIX={vix_corr:.3f}, Gold={gold_corr:.3f}")
 
-        print(f"📊 Correlations calculated: VIX={vix_corr:.3f}, Gold={gold_corr:.3f}")
-
-        # FIXED: Enhanced risk decomposition with proper beta usage
-        stock_returns = returns[stock_col]
-        spy_returns = returns['SPY'] if 'SPY' in returns.columns else None
-
-        # Calculate stock variance
-        stock_var = stock_returns.var(ddof=1)
-
-        # Calculate market variance
-        if spy_returns is not None and len(spy_returns) > 0:
-            market_var = spy_returns.var(ddof=1)
+        # --- Proper variance decomposition (same aligned sample as beta) ---
+        if has_spy:
+            aligned = returns[[stock_col, 'SPY']].dropna()
+            stock_var = aligned[stock_col].var(ddof=1)
+            market_var = aligned['SPY'].var(ddof=1)
+            market_vol = float(np.sqrt(market_var * 252))
+            r_squared = (spy_beta ** 2) * market_var / stock_var if stock_var > 0 else 0.0
         else:
-            # Use typical market variance if SPY not available
-            market_var = (0.16 / np.sqrt(252)) ** 2  # ~16% annual vol
+            market_vol = 0.16
+            r_squared = (spy_beta * market_vol / stock_vol) ** 2 if stock_vol > 0 else 0.0
 
-        print(f"📊 Risk calculation inputs:")
-        print(f"   Stock variance: {stock_var:.6f}")
-        print(f"   Market variance: {market_var:.6f}")
-        print(f"   Beta: {spy_beta:.3f}")
+        r_squared = float(np.clip(r_squared, 0.0, 1.0))
+        market_pct = r_squared * 100
+        idio_pct = 100 - market_pct
 
-        if pd.isna(stock_var) or stock_var <= 0:
-            stock_var = (stock_vol ** 2) / 252
+        print(f"📊 Variance split: R²={r_squared:.3f} -> Market {market_pct:.1f}%, Idio {idio_pct:.1f}%")
 
-        # FIXED: Market risk component calculation
-        market_risk = (spy_beta ** 2) * market_var
-        print(f"   Market risk: {market_risk:.6f} = {spy_beta:.3f}² × {market_var:.6f}")
-
-        # Industry-specific safe haven analysis
-        sector_name, sector_profile = detect_sector_and_get_minimums(stock_col)
-        safe_haven_score = calculate_industry_safe_haven_score(
-            stock_col, vix_corr, gold_corr, spy_beta, stock_vol,
-            returns['SPY'].std() * np.sqrt(252) if 'SPY' in returns.columns else 0.16
+        # --- Safe haven score (separate metric) ---
+        safe_score = calculate_industry_safe_haven_score(
+            stock_col, vix_corr, gold_corr, spy_beta, stock_vol, market_vol, r_squared=r_squared
         )
-
-        safehaven_risk = min(safe_haven_score / 100 * stock_var, 0.4 * stock_var)
-        print(f"   Safe haven risk: {safehaven_risk:.6f}")
-
-        # FIXED: Idiosyncratic risk calculation
-        systematic_risk = market_risk + safehaven_risk
-        idio_risk = max(stock_var - systematic_risk, 0.05 * stock_var)  # Minimum 5% idiosyncratic
-        print(f"   Idiosyncratic risk: {idio_risk:.6f}")
-
-        # Ensure components sum correctly
-        total_calculated = market_risk + safehaven_risk + idio_risk
-        print(f"   Total calculated risk: {total_calculated:.6f}")
-        print(f"   Stock variance: {stock_var:.6f}")
-
-        if total_calculated > stock_var * 1.01:
-            scaling_factor = stock_var / total_calculated
-            market_risk *= scaling_factor
-            safehaven_risk *= scaling_factor
-            idio_risk *= scaling_factor
-            print(f"   Applied scaling factor: {scaling_factor:.3f}")
-
-        # FIXED: Calculate breakdown percentages ensuring they sum to 100%
-        market_pct = (market_risk / stock_var) * 100
-        idio_pct = (idio_risk / stock_var) * 100
-        safe_pct = (safehaven_risk / stock_var) * 100
-
-        # Normalize to ensure exactly 100%
-        total_pct = market_pct + idio_pct + safe_pct
-        if total_pct > 0:
-            market_pct = (market_pct / total_pct) * 100
-            idio_pct = (idio_pct / total_pct) * 100
-            safe_pct = (safe_pct / total_pct) * 100
 
         breakdown = {
             'Market_Beta_%': round(market_pct, 1),
             'Idiosyncratic_%': round(idio_pct, 1),
-            'Safe_Haven_%': round(safe_pct, 1),
-            'Rolling_Beta': round(spy_beta, 3),
-            'Volatility': round(stock_vol, 3),
-            'Gold_Corr': round(gold_corr, 3),
-            'VIX_Corr': round(vix_corr, 3)
+            'Safe_Haven_%': round(float(safe_score), 1),
+            'Rolling_Beta': round(float(spy_beta), 3),
+            'Volatility': round(float(stock_vol), 3),
+            'Gold_Corr': round(float(gold_corr), 3),
+            'VIX_Corr': round(float(vix_corr), 3),
+            'Beta_R2': round(r_squared, 3),
         }
 
-        print(
-            f"📊 Final breakdown: Market={breakdown['Market_Beta_%']}%, Idio={breakdown['Idiosyncratic_%']}%, Safe={breakdown['Safe_Haven_%']}%")
-
-        # Validate against external benchmarks
         validate_against_external_sources(primary_symbol, spy_beta, stock_vol)
 
-        # Enhanced scoring system
         base_score = calculate_enhanced_risk_score(breakdown, stock_vol, spy_beta)
         score = int(np.clip(base_score, 0, 100))
 
-        # Enhanced labeling and classification
         label = classify_risk_regime(breakdown)
         color = get_risk_color(score)
 
@@ -771,72 +639,80 @@ def get_macro_risk_gauge_enhanced(price_data, primary_symbol=None):
             f"β={breakdown['Rolling_Beta']:.2f}, σ={breakdown['Volatility']:.1%} | "
             f"Risk: Mkt {breakdown['Market_Beta_%']:.0f}%, "
             f"Idio {breakdown['Idiosyncratic_%']:.0f}%, "
-            f"Safe {breakdown['Safe_Haven_%']:.0f}%"
+            f"Safe score {breakdown['Safe_Haven_%']:.0f}"
         )
 
         return score, color, explain, breakdown
 
     except Exception as e:
         import traceback
-        print(f"Enhanced macro risk error: {e}")
-        print(f"Traceback: {traceback.format_exc()}")
+        print(f"Enhanced macro risk error: {e}\n{traceback.format_exc()}")
         return 50, '#888888', f"Calculation Error: {str(e)}", {}
 
+def calculate_industry_safe_haven_score(primary_symbol, vix_corr, gold_corr, spy_beta,
+                                        stock_vol, market_vol, r_squared=1.0):
+    """
+    Defensive score 0-50. Higher = more defensive.
+    If the market link is unreliable (R² < 0.15), low beta earns no points
+    and the total is capped at 25 (low confidence).
+    """
+    reliable = r_squared >= 0.15
+    score = 0.0
 
+    # VIX: <= -0.3 -> 0 points, >= +0.3 -> 40 points (linear between)
+    score += float(np.clip((vix_corr + 0.3) / 0.6, 0, 1)) * 40
 
+    # Gold: only meaningful for low-beta names, capped at 15 points
+    if reliable and abs(spy_beta) < 1.0 and gold_corr > 0.05:
+        score += float(np.clip(gold_corr, 0, 0.5)) * 30
 
-def calculate_industry_safe_haven_score(primary_symbol, vix_corr, gold_corr, spy_beta, stock_vol, market_vol):
-    """Industry-specific safe haven scoring"""
-    safe_haven_score = 0
+    # Low beta: only counts when the beta is reliable
+    if reliable and abs(spy_beta) < 0.6:
+        score += (0.6 - abs(spy_beta)) * 25
 
-    # Base safe haven calculations
-    if vix_corr < -0.05:
-        safe_haven_score += abs(vix_corr) * 40
-
-    if gold_corr > 0.05:
-        safe_haven_score += gold_corr * 30
-
-    if abs(spy_beta) < 0.6:
-        safe_haven_score += (0.6 - abs(spy_beta)) * 25
-
+    # Lower vol than market: up to 20 points
     if market_vol > 0 and stock_vol < market_vol:
-        safe_haven_score += ((market_vol - stock_vol) / market_vol) * 20
+        score += ((market_vol - stock_vol) / market_vol) * 20
 
-    # Apply sector-specific adjustment
+    # Sector adjustment
     sector_name, sector_profile = detect_sector_and_get_minimums(primary_symbol)
-    sector_adjustment = sector_profile.get('safe_haven_adjustment', 0)
-    safe_haven_score += sector_adjustment
+    adjustment = sector_profile.get('safe_haven_adjustment', 0)
+    score += adjustment
+    print(f"📊 Applied {sector_name} sector adjustment: {adjustment:+} to safe haven score")
 
-    print(f"📊 Applied {sector_name} sector adjustment: +{sector_adjustment} to safe haven score")
-
-    return min(safe_haven_score, 50)
-
+    score = float(np.clip(score, 0, 50))
+    if not reliable:
+        score = min(score, 25.0)
+    return score
 
 def calculate_enhanced_risk_score(breakdown, stock_vol, spy_beta):
-    """Enhanced scoring system with volatility and beta penalties"""
-    base_score = (
-            0.35 * (100 - breakdown['Market_Beta_%']) +
-            0.35 * min(breakdown['Idiosyncratic_%'], 75) +
-            0.30 * breakdown['Safe_Haven_%']
-    )
+    """
+    0-100, higher = lower risk (green).
+      Volatility: 100 at <=15%, 0 at >=60%
+      |Beta|:     100 at <=0.8, 0 at >=2.0 (neutral 50 when beta is unreliable, R² < 0.15)
+      Safe haven: score/50 scaled to 0-100
+    """
+    vol_score = float(np.clip((0.60 - stock_vol) / 0.45, 0, 1)) * 100
+    safe_score = float(np.clip(breakdown.get('Safe_Haven_%', 0) / 50, 0, 1)) * 100
 
-    # Volatility penalty
-    vol_penalty = 0
-    if stock_vol > 0.15:
-        vol_penalty = ((stock_vol - 0.15) / 0.25) * 0.2
+    if breakdown.get('Beta_R2', 1.0) < 0.15:
+        beta_score = 50.0
+    else:
+        beta_score = float(np.clip((2.0 - abs(spy_beta)) / 1.2, 0, 1)) * 100
 
-    # Beta penalty for extreme values
-    beta_penalty = 0
-    if abs(spy_beta) > 1.5:
-        beta_penalty = (abs(spy_beta) - 1.5) * 0.15
-
-    return base_score * (1 - vol_penalty - beta_penalty)
-
+    return 0.45 * vol_score + 0.35 * beta_score + 0.20 * safe_score
 
 def classify_risk_regime(breakdown):
-    """Enhanced risk regime classification"""
-    if breakdown['Safe_Haven_%'] > 25:
+    """Regime classification using beta and volatility, not just the variance split."""
+    beta = abs(breakdown.get('Rolling_Beta', 0))
+    vol = breakdown.get('Volatility', 0)
+
+    if breakdown['Safe_Haven_%'] > 25 and beta < 1.0:
         return "Defensive/Safe Haven Regime"
+    elif beta >= 1.5:
+        return "High-Beta Regime"
+    elif vol >= 0.45:
+        return "High-Volatility Regime"
     elif breakdown['Market_Beta_%'] > 50:
         return "Market-Dominated Risk"
     elif breakdown['Idiosyncratic_%'] > 65:
@@ -1737,47 +1613,25 @@ def detect_sector_by_behavior(returns_data, stock_col, sector_profiles):
 
 def enhanced_correlation_calculation(returns, stock_col, comparison_cols, window=126):
     """
-    Enhanced correlation calculation with data quality checks
-    and sector-specific minimum correlation adjustments.
+    Rolling-window correlation with data-quality checks.
+    Reports measured values only (no sector overwrite).
     """
     correlations = {}
-
-    # Detect sector and sector profile if available
-    sector_name = None
-    sector_profile = None
-    if "detect_sector_and_get_minimums" in globals():
-        sector_name, sector_profile = detect_sector_and_get_minimums(stock_col)
-
     for comp_col in comparison_cols:
-        if comp_col not in returns.columns:
+        if comp_col not in returns.columns or stock_col not in returns.columns:
             correlations[comp_col] = 0.0
             continue
 
-        # Ensure sufficient overlapping data
-        aligned_data = returns[[stock_col, comp_col]].dropna()
-        if len(aligned_data) < 30:
+        aligned = returns[[stock_col, comp_col]].dropna()
+        if len(aligned) < 30:
             correlations[comp_col] = 0.0
             continue
 
-        # Use recent data for correlation calculation, with rolling window
-        recent_data = aligned_data.tail(min(window, len(aligned_data)))
-
-        if len(recent_data) >= 30:
-            correlation = recent_data.iloc[:, 0].corr(recent_data.iloc[:, 1])
-
-            # Enforce sector minimum correlation for market (e.g., "SPY")
-            if comp_col == "SPY" and sector_profile is not None:
-                min_corr = sector_profile.get('min_correlation', None)
-                if min_corr is not None and abs(correlation) < abs(min_corr):
-                    print(f"Adjusting {stock_col}-{comp_col} correlation from {correlation:.3f} to sector min {min_corr:.2f} ({sector_name})")
-                    correlation = min_corr if correlation >= 0 else -min_corr
-
-            correlations[comp_col] = 0.0 if pd.isna(correlation) else correlation
-        else:
-            correlations[comp_col] = 0.0
+        recent = aligned.tail(min(window, len(aligned)))
+        corr = recent[stock_col].corr(recent[comp_col])
+        correlations[comp_col] = 0.0 if pd.isna(corr) else float(corr)
 
     return correlations
-
 
 
 def enhanced_volatility_calculation(returns, stock_col, annualized=True, window=252):
@@ -1972,23 +1826,32 @@ def detect_regime_shift(rolling_corr, threshold=0.3, window=20):
     return False, "No significant regime shift.", latest.mean(), prev_mean
 
 
-def calculate_diversification_impact(price_data, primary_symbol, benchmark_symbols=['SPY', 'GC=F']):
+def calculate_diversification_impact(price_data, primary_symbol, benchmark_symbols=None):
     """
     Estimates volatility reduction by adding the primary_symbol to a sample portfolio of benchmarks.
     Returns a tuple: (vol_portfolio_before, vol_with_stock, percent_delta)
     """
-    returns = price_data[[primary_symbol]+benchmark_symbols].pct_change().dropna()
+    if benchmark_symbols is None:
+        benchmark_symbols = ['SPY', 'GC=F']
+    valid_benchmarks = [b for b in benchmark_symbols if b in price_data.columns and b != primary_symbol]
+    if primary_symbol not in price_data.columns or not valid_benchmarks:
+        return 0.0, 0.0, 0.0
+    returns = price_data[[primary_symbol] + valid_benchmarks].pct_change().dropna()
+    if returns.empty:
+        return 0.0, 0.0, 0.0
     # Assume equal weights
-    bench_weights = np.array([1/len(benchmark_symbols)] * len(benchmark_symbols))
-    all_weights = np.array([0.25] + [0.75/len(benchmark_symbols)]*len(benchmark_symbols))
+    bench_weights = np.array([1 / len(valid_benchmarks)] * len(valid_benchmarks))
+    all_weights = np.array([0.25] + [0.75 / len(valid_benchmarks)] * len(valid_benchmarks))
     # Portfolio before: only benchmarks
-    port_bench = returns[benchmark_symbols].dot(bench_weights)
+    port_bench = returns[valid_benchmarks].dot(bench_weights)
     vol_port_bench = port_bench.std() * np.sqrt(252)
     # With stock: blend 25% new stock, 75% benchmarks
-    port_with_stock = returns[[primary_symbol]+benchmark_symbols].dot(all_weights)
+    port_with_stock = returns[[primary_symbol] + valid_benchmarks].dot(all_weights)
     vol_port_with_stock = port_with_stock.std() * np.sqrt(252)
+    if not vol_port_bench or np.isnan(vol_port_bench) or vol_port_bench == 0:
+        return 0.0, round(float(vol_port_with_stock or 0.0), 2), 0.0
     percent_change = (vol_port_with_stock - vol_port_bench) / vol_port_bench * 100
-    return round(vol_port_bench, 2), round(vol_port_with_stock, 2), round(percent_change, 1)
+    return round(float(vol_port_bench), 2), round(float(vol_port_with_stock), 2), round(float(percent_change), 1)
 
 
 def enhanced_safe_haven_detection(returns, stock_col):
@@ -2049,6 +1912,9 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
     risk_concentration = max(market_beta_pct, idiosyncratic_pct, safe_haven_pct)
     beta_volatility_ratio = abs(rolling_beta) / max(volatility, 0.01)
     diversification_score = 100 - risk_concentration
+    low_beta_reliability = gauge_breakdown.get('Beta_R2', 1.0) < 0.15
+    vix_corr_val = gauge_breakdown.get('VIX_Corr', 0)
+    weak_haven_evidence = low_beta_reliability or vix_corr_val < 0.3
 
     # --- 1. Enhanced Market Beta Analysis ---
     beta_analysis = {
@@ -2121,7 +1987,7 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
             "🎯 **Sector Dependent**: Performance may be more tied to specific industry factors"
         ]
 
-    elif rolling_beta >= -0.1:  # Near-zero range: -0.1 to +0.15
+    elif rolling_beta >= -0.1 or (rolling_beta < 0 and low_beta_reliability):
         beta_analysis[
             "summary"] = f"**MARKET INDEPENDENT** - Minimal correlation (β={rolling_beta:.2f}) indicates company-specific and fundamental drivers dominate price action."
         beta_analysis["details"] = [
@@ -2163,6 +2029,26 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
             "⚖️ **Timing Paradox**: Best performance comes when broader portfolio is suffering"
         ]
 
+    
+    if low_beta_reliability and abs(rolling_beta) < 1.0:
+        beta_analysis["summary"] = (
+            f"**LOW MARKET LINK** - Only {market_beta_pct:.1f}% of variance is market-driven "
+            f"(β={rolling_beta:.2f}, not statistically reliable)."
+        )
+        beta_analysis["details"] = [
+            f"📉 **Weak Fit**: The market explains little of this stock's moves in this period",
+            f"🔄 **Unstable Sign**: Beta can change sign between windows at this R²",
+            f"📊 **Other Drivers**: Sector, news and company factors dominate",
+            f"🔍 **Verify**: Compare beta on longer periods before relying on it"
+        ]
+        beta_analysis["trading_implications"] = [
+            "📈 **Fundamental Focus**: Company analysis matters more than market timing here",
+            "⏰ **Longer Check**: Confirm the profile on 1y-5y data first"
+        ]
+        beta_analysis["risk_warnings"] = [
+            "⚠️ **Low Confidence**: Treat beta-based conclusions as provisional"
+        ]
+    
     insights['market_beta'] = beta_analysis
 
     # --- 2. Enhanced Idiosyncratic Risk Analysis ---
@@ -2176,12 +2062,12 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
 
     if idiosyncratic_pct > 75:
         idio_analysis[
-            "summary"] = f"**PURE FUNDAMENTAL PLAY** - {idiosyncratic_pct:.0f}% of price action driven by company-specific factors. This is a stock-picker's dream."
+            "summary"] = f"**LARGELY STOCK-SPECIFIC** - {idiosyncratic_pct:.0f}% of price variance is not explained by the market. This includes sector moves, news and noise."
         idio_analysis["details"] = [
-            f"🎯 **Alpha Potential**: Massive opportunity for skilled fundamental analysis to generate returns",
-            f"📊 **Market Independence**: Only {100 - idiosyncratic_pct:.0f}% correlation to broader market moves",
-            f"💡 **Information Edge**: Company research, earnings analysis, and industry expertise critical",
-            f"🎲 **Event Sensitivity**: High response to earnings, management changes, product launches, regulatory news"
+            f"🎯 **Research Matters**: Company analysis matters more than market timing",
+            f"📊 **Low Market Link**: Only {100 - idiosyncratic_pct:.0f}% of price variance is explained by the market",
+            f"💡 **Not Only Alpha**: The remainder also includes sector effects and random noise",
+            f"🎲 **Event Sensitivity**: Earnings, guidance and company news are the main catalysts"
         ]
         idio_analysis["research_priorities"] = [
             "📈 **Earnings Quality**: Focus on revenue growth sustainability, margin trends, cash flow quality",
@@ -2250,7 +2136,7 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
 
     # --- 3. Enhanced Safe Haven Analysis ---
     safe_haven_analysis = {
-        "title": f"Portfolio Defense Properties: {safe_haven_pct:.1f}% Safe Haven Score",
+        "title": f"Portfolio Defense Properties: {safe_haven_pct:.1f}/50 Safe Haven Score",
         "summary": "",
         "details": [],
         "portfolio_role": [],
@@ -2258,26 +2144,48 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
     }
 
     if safe_haven_pct > 30:
-        safe_haven_analysis[
-            "summary"] = f"**PREMIUM DEFENSIVE ASSET** - Strong {safe_haven_pct:.0f}% safe haven score indicates excellent portfolio protection."
-        safe_haven_analysis["details"] = [
-            f"🛡️ **Crisis Outperformer**: Historically appreciates during market stress periods",
-            f"💎 **Flight-to-Quality**: Benefits from investor risk-off sentiment",
-            f"🏦 **Institutional Preference**: Likely held by pension funds and conservative institutions",
-            f"📊 **Correlation Benefit**: Low/negative correlation with risk assets enhances diversification"
-        ]
-        safe_haven_analysis["portfolio_role"] = [
-            "🎯 **Core Defensive Holding**: Allocate 10-20% for portfolio stability",
-            "⚖️ **Risk Balancer**: Counteracts volatility from growth positions",
-            "🔄 **Rebalancing Source**: Use appreciation to buy beaten-down risk assets",
-            "📈 **Insurance Premium**: Accept lower returns for downside protection"
-        ]
-        safe_haven_analysis["crisis_behavior"] = [
-            "📉 **Bear Market Hero**: Expect outperformance during -20%+ market declines",
-            "🚨 **VIX Correlation**: Likely performs well when VIX spikes above 30",
-            "💥 **Black Swan Insurance**: Provides protection during tail risk events",
-            "🌍 **Geopolitical Hedge**: May appreciate during international crises"
-        ]
+        if weak_haven_evidence:
+            safe_haven_analysis[
+                "summary"] = f"**DEFENSIVE-LEANING (LOW CONFIDENCE)** - {safe_haven_pct:.0f}/50 safe haven score, but it rests on a weak market link in this period."
+            safe_haven_analysis["details"] = [
+                f"🛡️ **Possible Crisis Resilience**: Suggested by this window, not confirmed by it alone",
+                f"⚠️ **Weak Evidence**: Low R² or a weak VIX relationship means the score can change between periods",
+                f"🏦 **Typical Holders**: Stocks with this profile are often held by conservative investors, but verify with fundamentals",
+                f"📊 **Correlation Benefit**: Low correlation with risk assets may still help diversification"
+            ]
+            safe_haven_analysis["portfolio_role"] = [
+                "🎯 **Defensive Candidate**: Consider 5-10% and confirm over longer periods first",
+                "⚖️ **Risk Balancer**: May offset some volatility from growth positions",
+                "🔍 **Verify First**: Re-run on 1y, 2y and 5y before relying on the defensive label",
+                "📈 **Lower Upside Likely**: Defensive names often lag in strong rallies"
+            ]
+            safe_haven_analysis["crisis_behavior"] = [
+                "📉 **Bear Market**: May fall less than the market, but this is not guaranteed",
+                "🚨 **VIX Spikes**: Behaviour during high-fear periods is not proven by this window",
+                "💥 **Tail Events**: No reliable protection should be assumed",
+                "🌍 **Check History**: Look at how the stock behaved in 2020 and 2022 selloffs"
+            ]
+        else:
+            safe_haven_analysis[
+                "summary"] = f"**PREMIUM DEFENSIVE ASSET** - Strong {safe_haven_pct:.0f}/50 safe haven score, supported by a meaningful market and VIX relationship."
+            safe_haven_analysis["details"] = [
+                f"🛡️ **Crisis Resilience**: Evidence of holding up during market stress",
+                f"💎 **Flight-to-Quality**: Likely to benefit from investor risk-off sentiment",
+                f"🏦 **Institutional Preference**: Often held by pension funds and conservative institutions",
+                f"📊 **Correlation Benefit**: Low/negative correlation with risk assets enhances diversification"
+            ]
+            safe_haven_analysis["portfolio_role"] = [
+                "🎯 **Core Defensive Holding**: Allocate 10-20% for portfolio stability",
+                "⚖️ **Risk Balancer**: Counteracts volatility from growth positions",
+                "🔄 **Rebalancing Source**: Use appreciation to buy beaten-down risk assets",
+                "📈 **Insurance Premium**: Accept lower returns for downside protection"
+            ]
+            safe_haven_analysis["crisis_behavior"] = [
+                "📉 **Bear Market**: Expect relative outperformance in market declines",
+                "🚨 **VIX Spikes**: Likely to hold up better when the VIX rises sharply",
+                "💥 **Tail Events**: Can provide some protection, though not a guarantee",
+                "🌍 **Geopolitical Stress**: May hold value during international crises"
+            ]
 
     elif safe_haven_pct > 15:
         safe_haven_analysis[
@@ -2303,27 +2211,16 @@ def generate_macro_risk_insights(gauge_breakdown, overall_score):
             "summary"] = f"**MILD DEFENSIVE QUALITIES** - {safe_haven_pct:.0f}% safe haven score indicates some portfolio protection potential."
 
         safe_haven_analysis["details"] = [
-
             f"🛡️ **Modest Protection**: May provide slight downside cushion during severe selloffs",
-
             f"⚖️ **Neutral-Defensive**: Neither strongly defensive nor offensive characteristics",
-
             f"📊 **Context Dependent**: Defensive qualities may emerge only during major crises",
-
             f"🎯 **Beta Influence**: Near-zero market beta contributes to defensive score"
-
-        ]
-        safe_haven_analysis["details"] = [
-            f"📉 **No Crisis Protection**: Will likely decline with market during stress periods",
-            f"🎢 **Pro-Cyclical**: Moves with economic cycles rather than against them",
-            f"⚠️ **Risk Asset**: Behaves like typical growth/cyclical investment",
-            f"🌊 **Market Momentum**: Price action follows general market sentiment"
         ]
         safe_haven_analysis["portfolio_role"] = [
-            "🚀 **Growth Allocation**: Treat as pure growth/risk component of portfolio",
-            "⏰ **Timing Sensitive**: Reduce allocation during late-cycle market phases",
-            "🎯 **Bull Market Play**: Best performance likely during economic expansions",
-            "🔍 **Hedge Separately**: Pair with dedicated defensive assets for balance"
+            "⚖️ **Balanced Allocation**: Suitable as a diversifying complement alongside core holdings",
+            "⏰ **Context Sensitive**: Monitor behavior during broader equity drawdowns",
+            "🎯 **Stabilizer Role**: May dampen modest portfolio swings without full hedge properties",
+            "🔍 **Hedge Separately**: Pair with dedicated defensive assets for crisis protection"
         ]
 
     else:  # Very low safe haven

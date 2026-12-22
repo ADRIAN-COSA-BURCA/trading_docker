@@ -70,46 +70,58 @@ def create_main_layout():
     from market_ticker import create_market_ticker
 
     return dbc.Container([
-        # Title Section
-        dbc.Row([
-            dbc.Col([
-                html.H1(
-                    "Professional Trading Analysis Platform",
-                    className="text-center mb-4",
-                    style={'color': '#88ebbd', 'fontWeight': 'bold'}
-                )
-            ])
-        ]),
+        # Semantic header landmark (title + market ticker)
+        html.Header([
+            dbc.Row([
+                dbc.Col([
+                    html.H1(
+                        "Stock Market Analytics Platform",
+                        className="text-center mb-1",
+                        style={'color': '#88ebbd', 'fontWeight': 'bold'}
+                    ),
+                    html.P(
+                        "Multi-timeframe technical analysis and AI-generated insights",
+                        className="text-center mb-4",
+                        style={'color': '#88ebbd', 'fontSize': '1.1rem'}
+                    )
+                ])
+            ]),
 
-        # Market Ticker Section
-        dbc.Row([
-            dbc.Col([
-                create_market_ticker(),
-                dcc.Interval(id='ticker-interval', interval=120 * 1000, n_intervals=0),
-                dcc.Interval(id='news-interval', interval=120 * 1000, n_intervals=0)
-            ], width=12)
-        ], className="mb-4"),
+            # Market Ticker Section
+            dbc.Row([
+                dbc.Col([
+                    create_market_ticker(),
+                    dcc.Interval(id='ticker-interval', interval=120 * 1000, n_intervals=0),
+                    dcc.Interval(id='news-interval', interval=120 * 1000, n_intervals=0)
+                ], width=12)
+            ], className="mb-4"),
+        ]),
 
         # Input Section (with Add to Favorites button)
         create_input_section(),
 
-        # Loading spinner and main content
-        dcc.Loading(
-            id="loading",
-            children=[
-                html.Div(id="company-info", className="mb-3"),
-                create_main_tabs(),
-                html.Div(id="tab-content")
-            ],
-            type="default",
-            style={'backgroundColor': 'none'}
-        ),
+        # Loading spinner and main content landmark
+        html.Main([
+            dcc.Loading(
+                id="loading",
+                children=[
+                    html.Div(id="company-info", className="mb-3", **{"aria-live": "polite"}),
+                    html.Nav(
+                        create_main_tabs(),
+                        **{"aria-label": "Main analytics sections"}
+                    ),
+                    html.Div(id="tab-content")
+                ],
+                type="default",
+                style={'backgroundColor': 'transparent'}
+            ),
+        ], id="main-content"),
 
         # Storage components for caching analysis results
         dcc.Store(id="financial-period-store", data="annual"),
         dcc.Store(id='financial-data-store'),
         dcc.Store(id='analysis-data-store'),
-        dcc.Store(id='active-tab-store', data='summary-tab'),
+        dcc.Store(id='active-tab-store', data='favorites-tab'),
 
         # Store for refreshing favorites after add/remove
         dcc.Store(id='favorites-refresh'),
@@ -217,7 +229,7 @@ def create_main_layout():
                                'marginBottom': '20px', 'color': '#FFFFFF'}),  # ✅ EXPLICIT WHITE TEXT
 
                     dbc.Alert([
-                        html.Strong("🌍 International Markets:", style={'color': '#8B5CF6'}), html.Br(),
+                        html.Strong("🌍 International Markets:", style={'color': '#c4b5fd'}), html.Br(),
                         html.Span("• London Stock Exchange: Add .L (SHEL.L for Shell)", style={'color': '#FFFFFF'}),
                         html.Br(),
                         html.Span("• Toronto Stock Exchange: Add .TO (SHOP.TO)", style={'color': '#FFFFFF'}), html.Br(),
@@ -258,6 +270,7 @@ def create_main_layout():
                             html.Div([
                                 html.I(className="fas fa-list me-2", style={'color': '#00FF88'}),
                                 html.Label("Select Favorite List",
+                                           htmlFor="dropdown-fav-lists",
                                            style={'color': '#e2ffe7', 'fontWeight': '500', 'fontSize': '1.1rem'})
                             ], className="d-flex align-items-center mb-2"),
                             dcc.Dropdown(
@@ -279,6 +292,7 @@ def create_main_layout():
                             html.Div([
                                 html.I(className="fas fa-plus-circle me-2", style={'color': '#00FF88'}),
                                 html.Label("Create New List",
+                                           htmlFor="input-new-fav-list",
                                            style={'color': '#e2ffe7', 'fontWeight': '500', 'fontSize': '1.1rem'})
                             ], className="d-flex align-items-center mb-2"),
                             dbc.Input(
@@ -309,8 +323,8 @@ def create_main_layout():
             ],
             id="modal-add-favorite",
             is_open=False,
-            backdrop="static",  # Prevents closing when clicking outside
-            keyboard=False,  # Prevents closing with ESC key
+            backdrop=True,
+            keyboard=True,
             className="custom-modal"
         )
 
@@ -349,13 +363,14 @@ def create_input_section():
     return dbc.Card([
         dbc.CardBody([
             html.Div([
-                # Stock Symbol Input - REDUCED width
+                # Stock Symbol Input
                 html.Div([
                     dbc.Label("Stock Symbol:",
+                              html_for="stock-symbol",
                               style={'fontWeight': 'bold', 'color': '#DDDDDD', 'marginBottom': '5px'}),
                     dbc.Input(
                         id="stock-symbol",
-                        placeholder="e.g., AAPL, MSFT",  # Shorter placeholder
+                        placeholder="e.g., AAPL, MSFT",
                         value="AAPL",
                         style={
                             'backgroundColor': '#1e2126',
@@ -364,11 +379,12 @@ def create_input_section():
                             'height': '40px'
                         }
                     )
-                ], style={'flex': '0 0 200px', 'marginRight': '15px'}),  # Fixed width instead of flex:1
+                ], style={'flex': '1 1 180px', 'minWidth': '150px', 'maxWidth': '240px'}),
 
-                # Time Period Dropdown - REDUCED width
+                # Time Period Dropdown
                 html.Div([
                     dbc.Label("Time Period:",
+                              html_for="period-dropdown",
                               style={'fontWeight': 'bold', 'color': '#DDDDDD', 'marginBottom': '5px'}),
                     dcc.Dropdown(
                         id="period-dropdown",
@@ -384,14 +400,14 @@ def create_input_section():
                         value='1y',
                         style={
                             'backgroundColor': 'white',
-                            'color': 'grey',
+                            'color': '#1f2937',
                             'border': '1px solid #444',
                             'height': '40px'
                         }
                     )
-                ], style={'flex': '0 0 160px', 'marginRight': '15px'}),  # Fixed width instead of flex:1
+                ], style={'flex': '1 1 150px', 'minWidth': '140px', 'maxWidth': '200px'}),
 
-                # Buttons Container - MORE space for buttons
+                # Buttons Container
                 html.Div([
                     dbc.Button(
                         "Add to Favorites",
@@ -401,13 +417,12 @@ def create_input_section():
                         style={
                             'fontWeight': 'bold',
                             'height': '40px',
-                            'marginRight': '10px',
                             'backgroundColor': '#FFD700',
                             'borderColor': '#00FF88',
                             'color': '#000000',
-                            'width': '180px',  # INCREASED from 140px to 180px
-                            'fontSize': '0.9rem',  # Slightly smaller font to fit better
-                            'whiteSpace': 'nowrap'  # Prevent text wrapping
+                            'minWidth': '150px',
+                            'fontSize': '0.9rem',
+                            'whiteSpace': 'nowrap'
                         }
                     ),
                     dbc.Button(
@@ -417,25 +432,28 @@ def create_input_section():
                         style={
                             'fontWeight': 'bold',
                             'height': '40px',
-                            'backgroundColor': '#28a745',
+                            'backgroundColor': '#157347',
                             'borderColor': '#00FF88',
                             'color': '#FFFFFF',
-                            'width': '120px'
+                            'minWidth': '120px',
+                            'whiteSpace': 'nowrap'
                         }
                     )
                 ], style={
                     'display': 'flex',
-                    'alignItems': 'flex-end',  # Align buttons to bottom
-                    'height': '65px',  # Match total height of label + input
-                    'flex': '1'  # Take remaining space
+                    'alignItems': 'flex-end',
+                    'flexWrap': 'wrap',
+                    'gap': '10px',
+                    'flex': '1 1 auto'
                 }),
 
                 # Add Time/Location Card at the end
                 create_time_location_card()
             ], style={
                 'display': 'flex',
-                'alignItems': 'center',  # Align all containers to top
-                'gap': '0px',
+                'flexWrap': 'wrap',
+                'alignItems': 'flex-end',
+                'gap': '12px',
                 'width': '100%'
             })
         ], style={'padding': '15px'})
@@ -535,12 +553,6 @@ def create_us_stats_card_grid(info, data):
 def create_summary_layout(company_info_dict, data, period, symbol, financial_data=None, is_uk_stock=False):
     """Create summary layout with UK support"""
 
-    # When creating stats cards, pass the symbol for UK detection
-    stats_grid = create_stats_card_grid(company_info_dict, data, symbol)
-
-    # When creating intrinsic value card, it will automatically detect UK
-    intrinsic_value_card = create_intrinsic_value_card(symbol, company_info_dict)
-
     # Create the lazy-loading toggle card for summary chart
     summary_chart_toggle_card = dbc.Card([
         dbc.CardHeader([
@@ -551,20 +563,23 @@ def create_summary_layout(company_info_dict, data, period, symbol, financial_dat
                     ], className="mb-0", style={'color': 'white'}),
                     html.Small(f"Priority: High | Period: {period}",
                                style={'color': '#00FF88'})
-                ], width=8),
+                ], xs=12, md=8),
                 dbc.Col([
                     dbc.ButtonGroup([
                         dbc.Button("📊", id="summary-chart-load-btn",
                                    color="success", size="sm", outline=True,
-                                   title="Load Price Chart"),
+                                   title="Load Price Chart",
+                                   **{"aria-label": "Load Price Chart"}),
                         dbc.Button("🗕", id="summary-chart-minimize-btn",
                                    color="warning", size="sm", outline=True,
-                                   title="Minimize", disabled=True),
+                                   title="Minimize", disabled=True,
+                                   **{"aria-label": "Minimize Price Chart"}),
                         dbc.Button("❌", id="summary-chart-close-btn",
                                    color="danger", size="sm", outline=True,
-                                   title="Close Chart", disabled=True)
+                                   title="Close Chart", disabled=True,
+                                   **{"aria-label": "Close Price Chart"})
                     ], size="sm")
-                ], width=4, className="text-end")
+                ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
             ])
         ]),
         dbc.Collapse([
@@ -608,20 +623,23 @@ def create_summary_layout(company_info_dict, data, period, symbol, financial_dat
                     ], className="mb-0", style={'color': 'white'}),
                     html.Small("Priority: Medium | DCF + Relative Valuation",
                              style={'color': '#FFB84D'})
-                ], width=8),
+                ], xs=12, md=8),
                 dbc.Col([
                     dbc.ButtonGroup([
                         dbc.Button("💰", id="intrinsic-value-load-btn",
                                  color="success", size="sm", outline=True,
-                                 title="Load Valuation Analysis"),
+                                 title="Load Valuation Analysis",
+                                 **{"aria-label": "Load Intrinsic Value Analysis"}),
                         dbc.Button("🗕", id="intrinsic-value-minimize-btn",
                                  color="warning", size="sm", outline=True,
-                                 title="Minimize", disabled=True),
+                                 title="Minimize", disabled=True,
+                                 **{"aria-label": "Minimize Intrinsic Value Analysis"}),
                         dbc.Button("❌", id="intrinsic-value-close-btn",
                                  color="danger", size="sm", outline=True,
-                                 title="Close Analysis", disabled=True)
+                                 title="Close Analysis", disabled=True,
+                                 **{"aria-label": "Close Intrinsic Value Analysis"})
                     ], size="sm")
-                ], width=4, className="text-end")
+                ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
             ])
         ]),
         dbc.Collapse([

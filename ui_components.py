@@ -40,9 +40,9 @@ def make_card(stat):
             html.H5(stat["title"], className="stat-title",
                     style={'color': '#1a1a1a', 'fontWeight': 'bold', 'fontSize': '0.9rem', 'marginBottom': '8px',
                            'textAlign': 'center'}),
-            html.H2(stat["value"], className="stat-value",
-                    style={'color': '#1a1a1a', 'fontWeight': '900', 'fontSize': '1.4rem', 'margin': '0',
-                           'textAlign': 'center', 'lineHeight': '1.2'})
+            html.Div(stat["value"], className="stat-value",
+                     style={'color': '#1a1a1a', 'fontWeight': '900', 'fontSize': '1.4rem', 'margin': '0',
+                            'textAlign': 'center', 'lineHeight': '1.2'})
         ], className="stat-body", style={
             'padding': '15px',
             'textAlign': 'center',
@@ -283,41 +283,40 @@ def create_intrinsic_value_card(symbol, info):
             # Blended Value Card (Highlighted)
             html.Div([
                 html.Div([
-                    html.H6("BLENDED VALUE", style={
-                        'color': '#FFFFFF',
+                    html.Div("BLENDED VALUE", style={
+                        'color': '#0e1117' if scenario_color == '#00FF88' else '#FFFFFF',
                         'fontSize': '0.9rem',
                         'fontWeight': 'bold',
                         'marginBottom': '8px',
                         'textAlign': 'center',
                         'letterSpacing': '1px'
                     }),
-                    html.H2(f"{currency_symbol}{intrinsic:,.2f}" if intrinsic else "N/A", style={
-                        'color': '#FFFFFF',
+                    html.Div(f"{currency_symbol}{intrinsic:,.2f}" if intrinsic else "N/A", style={
+                        'color': '#0e1117' if scenario_color == '#00FF88' else '#FFFFFF',
                         'fontSize': '2.2rem',
                         'fontWeight': '900',
                         'margin': '0',
-                        'textAlign': 'center',
-                        'textShadow': '0 0 20px #FFFFFF40'
+                        'textAlign': 'center'
                     })
                 ], style={
-                    'background': f'linear-gradient(135deg, {scenario_color}, {scenario_color}80)',
-                    'border': f'3px solid #FFFFFF',
+                    'background': f'linear-gradient(135deg, {scenario_color}, {scenario_color}cc)',
+                    'border': '3px solid #FFFFFF',
                     'borderRadius': '16px',
                     'padding': '20px',
                     'textAlign': 'center',
-                    'height': '120px',
+                    'minHeight': '120px',
                     'display': 'flex',
                     'flexDirection': 'column',
                     'justifyContent': 'center',
                     'boxShadow': f'0 12px 35px {scenario_color}30, 0 0 0 2px #FFFFFF20',
-                    'transition': 'all 0.3s ease',
-                    'transform': 'scale(1.02)'  # Slightly larger to emphasize importance
+                    'transition': 'all 0.3s ease'
                 })
-            ], style={'flex': '1', 'marginLeft': '15px'})
+            ], style={'flex': '1 1 200px'})
 
         ], style={
             'display': 'flex',
-            'gap': '0px',
+            'flexWrap': 'wrap',
+            'gap': '15px',
             'alignItems': 'stretch',
             'marginTop': '25px'
         })
@@ -399,13 +398,13 @@ def create_intrinsic_value_card(symbol, info):
                 # Main Title Row
                 html.Div([
                     html.Div([
-                        html.I(className="fas fa-chart-line", style={
+                        html.I(className="fas fa-chart-line", **{"aria-hidden": "true"}, style={
                             'fontSize': '3rem',
                             'color': '#00FF88',
                             'marginRight': '20px',
                             'textShadow': '0 0 20px #00FF8860'
                         }),
-                        html.H1("Enhanced Intrinsic Value Analysis", style={
+                        html.H2("Enhanced Intrinsic Value Analysis", style={
                             'color': '#FFFFFF',
                             'fontSize': '2.5rem',
                             'fontWeight': 'bold',
@@ -589,10 +588,10 @@ def create_intrinsic_value_card(symbol, info):
                     'textShadow': '0 0 20px #00FF8840'
                 }),
 
-                # Scenario cards with proper colors
-                create_enhanced_scenario_card("WORST CASE", vals["worst"], "#ff4757"),
+                # Scenario cards with WCAG AA accessible contrast colors
+                create_enhanced_scenario_card("WORST CASE", vals["worst"], "#c81e1e"),
                 create_enhanced_scenario_card("BASE CASE", vals["base"], "#00FF88"),
-                create_enhanced_scenario_card("BEST CASE", vals["best"], "#3742fa"),
+                create_enhanced_scenario_card("BEST CASE", vals["best"], "#60a5fa"),
 
             ], style={'marginTop': '30px'})
 
@@ -620,36 +619,39 @@ def build_news_feed():
                 html.Div([
                     html.Img(
                         src='/assets/worldnews.png',
+                        alt='',
                         style={
-                            "width": "150px", "height": "150px",
+                            "width": "120px", "height": "120px",
                             "objectFit": "cover",
-                            "borderRadius": "20px",
-                            "marginRight": "16px"
+                            "borderRadius": "16px",
+                            "marginRight": "16px",
+                            "flexShrink": "0"
                         }
                     ),
                     html.Div([
                         html.A(
                             h["title"], href=h["link"], target="_blank",
+                            rel="noopener noreferrer",
                             style={
                                 "fontWeight": "bold",
-                                "color": "#1a1a1a",
-                                "fontSize": "1.3rem",
-                                "textDecoration": "none"
+                                "color": "#111827",
+                                "fontSize": "1.15rem",
+                                "textDecoration": "underline"
                             }
                         ),
                         html.Div(
                             f"({h['source']})" +
                             (f" · {h.get('published', '')}" if 'published' in h and h['published'] else ""),
-                            style={"fontSize": "14px", "color": "#666", "marginTop": "8px"}
+                            style={"fontSize": "14px", "color": "#1f2937", "marginTop": "8px"}
                         ),
-                    ], style={"flex": "1"}),
+                    ], style={"flex": "1", "minWidth": "0"}),
                 ],
                 className="news-card",
                 style={
-                    "flex": "1",
+                    "flex": "1 1 280px",
                     "display": "flex",
                     "alignItems": "center",
-                    "marginRight": "16px" if len(cards) == 0 else "0",  # gap between cards
+                    "padding": "12px",
                 })
             )
         rows.append(
@@ -657,7 +659,7 @@ def build_news_feed():
                 cards,
                 style={
                     "display": "flex",
-                    "flexDirection": "row",
+                    "flexWrap": "wrap",
                     "gap": "20px",
                     "marginBottom": "24px"
                 }
@@ -709,12 +711,12 @@ UI_STYLES = """
 # News-scroll
 
 def create_news_tab_content():
-
-    from dash import html, dcc
-    return html.Div([
-        dcc.Interval(id='news-interval', interval=120 * 1000, n_intervals=0),
-        build_news_feed()
-    ], style={"padding": "20px 0"})
+    from dash import html
+    return html.Div(
+        build_news_feed(),
+        id='news-scroll-area',
+        style={"padding": "20px 0"}
+    )
 
 
 
@@ -990,7 +992,7 @@ def create_financial_cards_section(financial_data, period_type='annual'):
             period_label,
             current_year_index=-1
         )
-        # Wrap in clickable Div
+        # Wrap in accessible clickable container
         wrapper_id = f"{metric['id']}-wrapper"
         cards.append(
             dbc.Col(
@@ -998,13 +1000,16 @@ def create_financial_cards_section(financial_data, period_type='annual'):
                     card,
                     id=wrapper_id,
                     n_clicks=None,
+                    role="button",
+                    tabIndex=0,
+                    **{"aria-label": f"View detailed {metric['title']} chart"},
                     style={
                         "height": "100%",
                         "cursor": "pointer",
                         "borderRadius": "16px"
                     }
                 ),
-                width=4,
+                xs=12, md=6, lg=4,
                 className="mb-4"
             )
         )
@@ -1014,7 +1019,7 @@ def create_financial_cards_section(financial_data, period_type='annual'):
         html.H2(
             "📊 5-Year Financial Performance",
             style={
-                'color': 'none',
+                'color': '#00FF88',
                 'fontWeight': 'bold',
                 'textAlign': 'center',
                 'marginBottom': '10px',
@@ -1068,13 +1073,13 @@ def create_financial_modal():
     """
     return dbc.Modal([
         dbc.ModalHeader([
-            dbc.ModalTitle(id="financial-modal-title", style={'color': '#00FF88', 'fontSize': '1.8rem'})
+            dbc.ModalTitle("Financial Metric Details", id="financial-modal-title", style={'color': '#00FF88', 'fontSize': '1.8rem'})
         ], style={'backgroundColor': '#1e2126', 'border': 'none', 'padding': '20px', '--bs-btn-close-color': '#FFFFFF',
     '--bs-btn-close-hover-color': '#FFFFFF'}),
         dbc.ModalBody([
             dcc.Graph(
                 id="financial-modal-chart",
-                style={'height': '800px'},
+                style={'height': '700px'},
                 config={'displayModeBar': True, 'displaylogo': False}
             )
         ], style={'backgroundColor': '#1e2126', 'padding': '30px'}),
@@ -1207,7 +1212,7 @@ def create_full_financial_chart(financial_data, metric_key, metric_name, period_
     # Enhanced layout with plenty of space
     fig.update_layout(
         template='plotly_dark',
-        height=900,  # Perfect height for single chart
+        height=700,  # Matches modal container height
         title=dict(
             text=f"{metric_name} - Historical Performance ({period_type.title()})",
             font=dict(size=28, color='#00FF88', family="Arial Black"),
@@ -1530,8 +1535,8 @@ def create_enhanced_financial_health_indicator(financial_data, symbol):
             'border': f'2px solid #00FF8840',
             'borderRadius': '15px',
             'boxShadow': f'0 8px 25px #00FF8830',
-            'height': '500px',
-            'overflow': 'hidden'
+            'minHeight': '500px',
+            'height': '100%'
         })
 
         # Bottom left: key financial insights
@@ -1539,7 +1544,7 @@ def create_enhanced_financial_health_indicator(financial_data, symbol):
         bottom_left_section = dbc.Card([
             dbc.CardBody([
                 html.H5([
-                    html.I(className="fas fa-lightbulb me-2"),
+                    html.I(className="fas fa-lightbulb me-2", **{"aria-hidden": "true"}),
                     "💡 Key Financial Insights"
                 ], style={'color': '#00FF88', 'marginBottom': '12px', 'textAlign': 'center', 'fontWeight': 'bold'}),
                 html.Div(insights_section_content, style={
@@ -1553,8 +1558,8 @@ def create_enhanced_financial_health_indicator(financial_data, symbol):
             'border': f'2px solid #00FF8840',
             'borderRadius': '15px',
             'boxShadow': f'0 8px 25px #00FF8830',
-            'height': '500px',
-            'overflow': 'hidden'
+            'minHeight': '500px',
+            'height': '100%'
         })
 
         # Bottom right: high contrast metrics summary
@@ -1562,7 +1567,7 @@ def create_enhanced_financial_health_indicator(financial_data, symbol):
         bottom_right_section = dbc.Card([
             dbc.CardBody([
                 html.H5([
-                    html.I(className="fas fa-chart-bar me-2"),
+                    html.I(className="fas fa-chart-bar me-2", **{"aria-hidden": "true"}),
                     "📊 Key Metrics Summary"
                 ], style={'color': '#00FF88', 'marginBottom': '12px', 'textAlign': 'center', 'fontWeight': 'bold'}),
                 html.Div(key_metrics, style={
@@ -1576,19 +1581,19 @@ def create_enhanced_financial_health_indicator(financial_data, symbol):
             'border': f'2px solid #00FF8840',
             'borderRadius': '15px',
             'boxShadow': f'0 8px 25px #00FF8830',
-            'height': '500px',
-            'overflow': 'hidden'
+            'minHeight': '500px',
+            'height': '100%'
         })
 
-        # MAIN 2x2 GRID LAYOUT
+        # MAIN 2x2 GRID LAYOUT (responsive)
         main_grid = dbc.Container([
             dbc.Row([
-                dbc.Col(top_left_content, width=6),  # Top Left (Composite minicards + chart)
-                dbc.Col(top_right_section, width=6)  # Top Right
+                dbc.Col(top_left_content, xs=12, lg=6),
+                dbc.Col(top_right_section, xs=12, lg=6)
             ], className="g-4 mb-4"),
             dbc.Row([
-                dbc.Col(bottom_left_section, width=6),  # Bottom Left
-                dbc.Col(bottom_right_section, width=6)  # Bottom Right
+                dbc.Col(bottom_left_section, xs=12, lg=6),
+                dbc.Col(bottom_right_section, xs=12, lg=6)
             ], className="g-4 mb-4")
         ], fluid=True)
 
@@ -1876,9 +1881,9 @@ def create_high_contrast_metrics_summary(details, metrics_breakdown):
     # Build the High Contrast Table Component
     table_header = [
         html.Thead(html.Tr([
-            html.Th("Metric", style={'color': '#00FF88', 'fontWeight': 'bold'}),
-            html.Th("Value", style={'color': '#00FF88', 'fontWeight': 'bold'}),
-            html.Th("Status / Details", style={'color': '#00FF88', 'fontWeight': 'bold'})
+            html.Th("Metric", scope="col", style={'color': '#00FF88', 'fontWeight': 'bold'}),
+            html.Th("Value", scope="col", style={'color': '#00FF88', 'fontWeight': 'bold'}),
+            html.Th("Status / Details", scope="col", style={'color': '#00FF88', 'fontWeight': 'bold'})
         ]))
     ]
 
@@ -1893,7 +1898,6 @@ def create_high_contrast_metrics_summary(details, metrics_breakdown):
     return dbc.Table(
         table_header + [html.Tbody(rows)],
         bordered=True,
-        dark=True,
         hover=True,
         responsive=True,
         striped=True,

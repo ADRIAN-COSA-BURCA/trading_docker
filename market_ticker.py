@@ -1,60 +1,69 @@
 # trading_modular/market_ticker.py
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import logging
+import math
 import yfinance as yf
 from dash import html
 from data_fetchers import MARKET_INDICES, get_market_status
 
+logger = logging.getLogger(__name__)
+
 
 def fetch_market_data():
     """
-    Fetch real-time market data for ticker display.
+    Fetch real-time market data for ticker display concurrently.
 
     Returns:
         list: List of dictionaries containing market data for each ticker
     """
-    ticker_data = []
-
-    for symbol, info in MARKET_INDICES.items():
+    def _fetch_one(item):
+        symbol, info = item
         try:
             ticker = yf.Ticker(symbol)
             hist = ticker.history(period="2d")
 
             if not hist.empty and len(hist) >= 2:
-                current_price = hist['Close'].iloc[-1]
-                prev_price = hist['Close'].iloc[-2]
+                current_price = float(hist['Close'].iloc[-1])
+                prev_price = float(hist['Close'].iloc[-2])
+                if prev_price == 0 or not math.isfinite(prev_price) or not math.isfinite(current_price):
+                    return None
                 change = current_price - prev_price
                 change_pct = (change / prev_price) * 100
-
-                # Format price based on instrument type
-                if symbol in ['^VIX']:
-                    price_str = f"{current_price:.2f}"
-                elif symbol in ['GC=F', 'CL=F', 'BTC-USD']:
-                    price_str = f"{current_price:,.2f}"
-                else:
-                    price_str = f"{current_price:,.2f}"
-
-                ticker_data.append({
+                price_str = f"{current_price:.2f}" if symbol == '^VIX' else f"{current_price:,.2f}"
+                return {
                     'name': info['name'],
                     'symbol': info['symbol'],
                     'price': price_str,
                     'change': change,
                     'change_pct': change_pct,
                     'direction': 'up' if change >= 0 else 'down'
-                })
-
+                }
         except Exception as e:
-            print(f"Error fetching {symbol}: {e}")
-            # Add placeholder data to keep ticker running
-            ticker_data.append({
-                'name': info['name'],
-                'symbol': info['symbol'],
-                'price': "N/A",
-                'change': 0,
-                'change_pct': 0,
-                'direction': 'neutral'
-            })
+            logger.debug("Error fetching %s: %s", symbol, e)
+        return {
+            'name': info['name'],
+            'symbol': info['symbol'],
+            'price': "N/A",
+            'change': 0,
+            'change_pct': 0,
+            'direction': 'neutral'
+        }
 
-    return ticker_data
+    items = list(MARKET_INDICES.items())
+    results_map = {}
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        future_map = {executor.submit(_fetch_one, item): item[0] for item in items}
+        for future in as_completed(future_map):
+            sym = future_map[future]
+            try:
+                res = future.result()
+                if res is not None:
+                    results_map[sym] = res
+            except Exception as e:
+                logger.debug("Error fetching %s: %s", sym, e)
+
+    return [results_map[sym] for sym, _ in items if sym in results_map]
 
 
 def create_ticker_item(item):
@@ -68,13 +77,13 @@ def create_ticker_item(item):
     Returns:
         dash.html.Div: Styled ticker item component
     """
-    # Determine colors and arrow based on direction
+    # Determine colors and arrow based on direction (high contrast on white pill)
     if item['direction'] == 'up':
-        price_color, change_color, arrow = 'green', 'green', '▲'
+        price_color, change_color, arrow = '#157347', '#157347', '▲'
     elif item['direction'] == 'down':
-        price_color, change_color, arrow = 'red', 'red', '▼'
+        price_color, change_color, arrow = '#b91c1c', '#b91c1c', '▼'
     else:
-        price_color, change_color, arrow = '#FFFFFF', '#FFFFFF', '━'
+        price_color, change_color, arrow = '#333333', '#333333', '━'
 
     # Format change text
     if item['change'] != 0:
@@ -86,7 +95,7 @@ def create_ticker_item(item):
         html.Span(
             item['name'],
             style={
-                'color': 'black',
+                'color': '#111111',
                 'fontWeight': 'bold',
                 'fontSize': '16px'
             }
@@ -120,44 +129,40 @@ def create_ticker_item(item):
     })
 
 
-def create_market_ticker():
+def create_market_ticker(fetch_live=False):
     """
     Create the complete market ticker component with scrolling functionality.
+    Avoids blocking network calls at module import time; live data is loaded
+    by the ticker interval callback (or cached ticker_manager data if already warm).
 
     Returns:
         dash.html.Div: Complete market ticker layout
     """
-    # Fetch initial data
-    try:
-        market_data = fetch_market_data()
-    except Exception as e:
-        print(f"Error fetching initial market data: {e}")
-        market_data = []
+    market_data = []
+    if fetch_live:
+        try:
+            market_data = fetch_market_data()
+        except Exception as e:
+            logger.warning("Error fetching initial market data: %s", e)
 
-    # Create ticker items
-    ticker_items = []
-    for item in market_data:
-        ticker_items.append(create_ticker_item(item))
+    ticker_items = [create_ticker_item(item) for item in market_data]
 
-    # If no data, show placeholder
+    # If no data yet, show fast placeholder until interval populates live values
     if not ticker_items:
         ticker_items = [html.Div(
             "📊 Loading market data...",
             style={'color': '#FFFFFF', 'padding': '0 20px'}
         )]
 
-    # Duplicate items for seamless loop
     ticker_items_doubled = ticker_items + ticker_items
 
     return html.Div([
-        # Ticker container
         html.Div([
             html.Div(
                 ticker_items_doubled,
                 className='ticker-content',
                 id='ticker-content'
             ),
-            # Market status indicator
             html.Div(
                 get_market_status(),
                 className='market-status',
@@ -167,21 +172,16 @@ def create_market_ticker():
     ], style={'margin': '20px 0'})
 
 
-import yfinance as yf
-
-
 def get_live_stock_info(symbol):
     """Enhanced version that includes volume data like Market Summary"""
-    ticker = yf.Ticker(symbol)
-
-    # Get basic info
-    info = ticker.info
-
-    # Get current volume from recent history (same approach as Market Summary)
+    info = {}
     current_volume = None
     avg_volume = None
 
     try:
+        ticker = yf.Ticker(symbol)
+        info = ticker.info or {}
+
         # Method 1: Try to get from info first (same as Market Summary)
         current_volume = info.get('volume') or info.get('regularMarketVolume')
         avg_volume = (info.get('averageVolume') or
@@ -195,10 +195,10 @@ def get_live_stock_info(symbol):
             if not hist.empty and 'Volume' in hist.columns:
                 current_volume = hist['Volume'].iloc[-1] if len(hist) > 0 else None
 
-        print(f"📊 Volume data for {symbol}: current={current_volume}, avg={avg_volume}")
+        logger.debug("Volume data for %s: current=%s, avg=%s", symbol, current_volume, avg_volume)
 
     except Exception as e:
-        print(f"❌ Volume fetch error for {symbol}: {e}")
+        logger.warning("Live stock info fetch error for %s: %s", symbol, e)
         current_volume = None
         avg_volume = None
 
@@ -210,7 +210,6 @@ def get_live_stock_info(symbol):
         "sector": info.get("sector"),
         "market_cap": info.get("marketCap"),
         "pe_ratio": info.get("trailingPE"),
-        # ✅ ADD VOLUME DATA (same fields as Market Summary uses)
         "volume": current_volume,
         "avg_volume": avg_volume
     }

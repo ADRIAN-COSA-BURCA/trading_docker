@@ -31,42 +31,26 @@ def ensure_float_columns(data):
 
 def assign_float_column(df, name, series):
     """
-    Helper function to assign float column safely to dataframe.
-    Args:
-        df (pd.DataFrame): Target dataframe
-        name (str): Column name to assign
-        series (pd.Series): Series data to assign
-    Returns:
-        pd.DataFrame: DataFrame with new column assigned
+    Helper function to assign float column safely to dataframe in-place
+    (avoiding repeated full-DataFrame copies).
     """
-    df = df.copy()
-
-    # Drop existing column if it exists
-    if name in df.columns:
-        df = df.drop(columns=[name])
-
-    # Convert series to numeric and then to float64 safely
     if isinstance(series, pd.Series):
-        # Ensure the series is numeric and handle any conversion issues
-        numeric_series = pd.to_numeric(series, errors='coerce')
-        df[name] = numeric_series.astype('float64')
+        df[name] = pd.to_numeric(series, errors='coerce').astype('float64')
     else:
-        # Handle numpy arrays or other types
         numeric_values = pd.to_numeric(series, errors='coerce')
         df[name] = pd.Series(numeric_values, index=df.index, dtype='float64')
-
     return df
+
+
+def _find_col(df, prefix):
+    """Find first column matching prefix to handle pandas_ta naming differences across versions."""
+    matches = [c for c in df.columns if c.startswith(prefix)]
+    return matches[0] if matches else None
 
 
 def calculate_price_change(data):
     """
     Calculate current price, change percentage, and market status.
-
-    Args:
-        data (pd.DataFrame): OHLCV data
-
-    Returns:
-        tuple: (current_price, change_percent, market_open)
     """
     if data.empty or len(data) < 2:
         return 0.0, 0.0, False
@@ -74,11 +58,14 @@ def calculate_price_change(data):
     current_price = float(data['Close'].iloc[-1])
     prev_price = float(data['Close'].iloc[-2])
 
+    if not np.isfinite(current_price) or not np.isfinite(prev_price) or prev_price == 0:
+        return (current_price if np.isfinite(current_price) else 0.0), 0.0, False
+
     change_percent = ((current_price - prev_price) / prev_price) * 100
 
-    # Simple market open check (can be enhanced with actual market hours)
+    # Simple market open check (weekdays, basic US hours)
     now = datetime.now()
-    market_open = 9 <= now.hour < 16  # Basic US market hours
+    market_open = now.weekday() < 5 and 9 <= now.hour < 16
 
     return current_price, change_percent, market_open
 
@@ -125,9 +112,17 @@ def calculate_all_indicators(data):
         try:
             macd = ta.macd(data['Close'], fast=12, slow=26, signal=9)
             if macd is not None and not macd.empty:
-                indicators = assign_float_column(indicators, 'MACD', macd['MACD_12_26_9'])
-                indicators = assign_float_column(indicators, 'MACDs', macd['MACDs_12_26_9'])
-                indicators = assign_float_column(indicators, 'MACDh', macd['MACDh_12_26_9'])
+                m_col = _find_col(macd, 'MACD_')
+                ms_col = _find_col(macd, 'MACDs_')
+                mh_col = _find_col(macd, 'MACDh_')
+                if m_col and ms_col and mh_col:
+                    indicators = assign_float_column(indicators, 'MACD', macd[m_col])
+                    indicators = assign_float_column(indicators, 'MACDs', macd[ms_col])
+                    indicators = assign_float_column(indicators, 'MACDh', macd[mh_col])
+                else:
+                    indicators['MACD'] = np.nan
+                    indicators['MACDs'] = np.nan
+                    indicators['MACDh'] = np.nan
             else:
                 indicators['MACD'] = np.nan
                 indicators['MACDs'] = np.nan
@@ -168,9 +163,9 @@ def calculate_all_indicators(data):
         try:
             bb = ta.bbands(data['Close'], length=20, std=2)
             if bb is not None and not bb.empty:
-                indicators = assign_float_column(indicators, 'BBL', bb['BBL_20_2.0'])
-                indicators = assign_float_column(indicators, 'BBM', bb['BBM_20_2.0'])
-                indicators = assign_float_column(indicators, 'BBU', bb['BBU_20_2.0'])
+                indicators = assign_float_column(indicators, 'BBL', bb[[c for c in bb.columns if c.startswith('BBL_')][0]])
+                indicators = assign_float_column(indicators, 'BBM', bb[[c for c in bb.columns if c.startswith('BBM_')][0]])
+                indicators = assign_float_column(indicators, 'BBU', bb[[c for c in bb.columns if c.startswith('BBU_')][0]])
             else:
                 indicators['BBL'] = np.nan
                 indicators['BBM'] = np.nan
@@ -185,8 +180,14 @@ def calculate_all_indicators(data):
         try:
             stoch = ta.stoch(data['High'], data['Low'], data['Close'], k=14, d=3)
             if stoch is not None and not stoch.empty:
-                indicators = assign_float_column(indicators, 'STOCHK', stoch['STOCHk_14_3_3'])
-                indicators = assign_float_column(indicators, 'STOCHD', stoch['STOCHd_14_3_3'])
+                k_col = _find_col(stoch, 'STOCHk_')
+                d_col = _find_col(stoch, 'STOCHd_')
+                if k_col and d_col:
+                    indicators = assign_float_column(indicators, 'STOCHK', stoch[k_col])
+                    indicators = assign_float_column(indicators, 'STOCHD', stoch[d_col])
+                else:
+                    indicators['STOCHK'] = np.nan
+                    indicators['STOCHD'] = np.nan
             else:
                 indicators['STOCHK'] = np.nan
                 indicators['STOCHD'] = np.nan
@@ -216,11 +217,23 @@ def calculate_all_indicators(data):
         try:
             ichimoku = ta.ichimoku(data['High'], data['Low'], data['Close'])
             if ichimoku is not None and len(ichimoku) > 0 and not ichimoku[0].empty:
-                indicators = assign_float_column(indicators, 'ICHIMOKU_CONV', ichimoku[0]['ITS_9'])
-                indicators = assign_float_column(indicators, 'ICHIMOKU_BASE', ichimoku[0]['IKS_26'])
-                indicators = assign_float_column(indicators, 'ICHIMOKU_SPANA', ichimoku[0]['ISA_9'])
-                indicators = assign_float_column(indicators, 'ICHIMOKU_SPANB', ichimoku[0]['ISB_26'])
-                indicators = assign_float_column(indicators, 'ICHIMOKU_CHIKOU', data['Close'].shift(-26))
+                ich_df = ichimoku[0]
+                conv_col = _find_col(ich_df, 'ITS_')
+                base_col = _find_col(ich_df, 'IKS_')
+                spana_col = _find_col(ich_df, 'ISA_')
+                spanb_col = _find_col(ich_df, 'ISB_')
+                if conv_col and base_col and spana_col and spanb_col:
+                    indicators = assign_float_column(indicators, 'ICHIMOKU_CONV', ich_df[conv_col])
+                    indicators = assign_float_column(indicators, 'ICHIMOKU_BASE', ich_df[base_col])
+                    indicators = assign_float_column(indicators, 'ICHIMOKU_SPANA', ich_df[spana_col])
+                    indicators = assign_float_column(indicators, 'ICHIMOKU_SPANB', ich_df[spanb_col])
+                    indicators = assign_float_column(indicators, 'ICHIMOKU_CHIKOU', data['Close'].shift(-26))
+                else:
+                    indicators['ICHIMOKU_CONV'] = np.nan
+                    indicators['ICHIMOKU_BASE'] = np.nan
+                    indicators['ICHIMOKU_SPANA'] = np.nan
+                    indicators['ICHIMOKU_SPANB'] = np.nan
+                    indicators['ICHIMOKU_CHIKOU'] = np.nan
             else:
                 indicators['ICHIMOKU_CONV'] = np.nan
                 indicators['ICHIMOKU_BASE'] = np.nan
@@ -261,6 +274,8 @@ def calculate_all_indicators(data):
         print(f"Critical error in calculate_all_indicators: {e}")
         # Return empty DataFrame with expected columns
         empty_indicators = pd.DataFrame(index=data.index)
+        if 'Close' in data.columns:
+            empty_indicators['Close'] = data['Close']
         expected_columns = [
             'RSI_14', 'MACD', 'MACDs', 'MACDh', 'AROONU_25', 'AROOND_25', 'MFI',
             'BBL', 'BBM', 'BBU', 'STOCHK', 'STOCHD', 'EMA_short', 'EMA_long',

@@ -120,20 +120,23 @@ def render_financials_tab(stored_data, symbol, info=None):
                         html.H6([
                             "🏥", " ", "Financial Health Analysis"
                         ], className="mb-0", style={'color': 'white'}),
-                    ], width=8),
+                    ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
                             dbc.Button("📊", id="financial-health-load-btn",
                                        color="success", size="sm", outline=True,
-                                       title="Load Financial Health Analysis"),
+                                       title="Load Financial Health Analysis",
+                                       **{"aria-label": "Load Financial Health Analysis"}),
                             dbc.Button("🗕", id="financial-health-minimize-btn",
                                        color="warning", size="sm", outline=True,
-                                       title="Minimize", disabled=True),
+                                       title="Minimize", disabled=True,
+                                       **{"aria-label": "Minimize Financial Health Analysis"}),
                             dbc.Button("❌", id="financial-health-close-btn",
                                        color="danger", size="sm", outline=True,
-                                       title="Close Analysis", disabled=True)
+                                       title="Close Analysis", disabled=True,
+                                       **{"aria-label": "Close Financial Health Analysis"})
                         ], size="sm")
-                    ], width=4, className="text-end")
+                    ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                 ])
             ]),
             dbc.Collapse([
@@ -213,7 +216,7 @@ def render_summary_tab(company_info_dict, data, period, symbol):
 
         ai_insights_card = dbc.Card([
             dbc.CardHeader(html.H6("🤖 AI Insights", style={'color': 'white'})),
-            dbc.CardBody(dbc.Spinner(html.Div(id="ai-insights-content"))),
+            dbc.CardBody(dbc.Spinner(html.Div(id="ai-insights-content", **{"aria-live": "polite"}))),
             dcc.Interval(id="ai-insights-trigger", interval=600, n_intervals=0, max_intervals=1)
         ], id="ai-insights-card", className="mb-4",
             style={'backgroundColor': '#1e2126', 'border': '1px solid #00FF88', 'borderRadius': '8px'})
@@ -323,20 +326,23 @@ def render_analysis_tab(mtfa_data, summary_data, explanations_data):
                             ], className="mb-0", style={'color': 'white'}),
                             html.Small(f"Priority: {table['priority'].title()} | {len(table['data'])} rows",
                                        style={'color': priority_color})
-                        ], width=8),
+                        ], xs=12, md=8),
                         dbc.Col([
                             dbc.ButtonGroup([
                                 dbc.Button("📊", id=f"{table['id']}-load-btn",
                                            color="success", size="sm", outline=True,
-                                           title="Load Table"),
+                                           title="Load Table",
+                                           **{"aria-label": f"Load {table['name']}"}),
                                 dbc.Button("🗕", id=f"{table['id']}-minimize-btn",
                                            color="warning", size="sm", outline=True,
-                                           title="Minimize", disabled=True),
+                                           title="Minimize", disabled=True,
+                                           **{"aria-label": f"Minimize {table['name']}"}),
                                 dbc.Button("❌", id=f"{table['id']}-close-btn",
                                            color="danger", size="sm", outline=True,
-                                           title="Close Table", disabled=True)
+                                           title="Close Table", disabled=True,
+                                           **{"aria-label": f"Close {table['name']}"})
                             ], size="sm")
-                        ], width=4, className="text-end")
+                        ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                     ])
                 ]),
                 dbc.Collapse([
@@ -363,6 +369,7 @@ def render_analysis_tab(mtfa_data, summary_data, explanations_data):
                     dash_table.DataTable(
                         data=mtfa_table,
                         columns=mtfa_columns,
+                        style_table={'overflowX': 'auto'},
                         style_cell=cell_style,
                         style_header=header_style,
                         style_data_conditional=score_conditional,
@@ -457,20 +464,23 @@ def render_charts_tab_optimized(data, indicators, rsi_fig):
                         ], className="mb-0", style={'color': 'white'}),
                         html.Small(f"Priority: {chart['priority'].title()}",
                                    style={'color': priority_color})
-                    ], width=8),
+                    ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
                             dbc.Button("📊", id=f"{chart['id']}-load-btn",
                                        color="success", size="sm", outline=True,
-                                       title="Load Chart"),
+                                       title="Load Chart",
+                                       **{"aria-label": f"Load {chart['name']}"}),
                             dbc.Button("🗕", id=f"{chart['id']}-minimize-btn",
                                        color="warning", size="sm", outline=True,
-                                       title="Minimize", disabled=True),
+                                       title="Minimize", disabled=True,
+                                       **{"aria-label": f"Minimize {chart['name']}"}),
                             dbc.Button("❌", id=f"{chart['id']}-close-btn",
                                        color="danger", size="sm", outline=True,
-                                       title="Close Chart", disabled=True)
+                                       title="Close Chart", disabled=True,
+                                       **{"aria-label": f"Close {chart['name']}"})
                         ], size="sm")
-                    ], width=4, className="text-end")
+                    ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                 ])
             ]),
             dbc.Collapse([
@@ -592,20 +602,23 @@ def render_candlestick_tab(candlestick_data):
                         ], className="mb-0", style={'color': 'white'}),
                         html.Small(f"Priority: High | {len(validated_data)} patterns detected",
                                    style={'color': '#00FF88'})
-                    ], width=8),
+                    ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
                             dbc.Button("📊", id="candlestick-table-load-btn",
                                        color="success", size="sm", outline=True,
-                                       title="Load Pattern Table"),
+                                       title="Load Pattern Table",
+                                       **{"aria-label": "Load Candlestick Patterns Table"}),
                             dbc.Button("🗕", id="candlestick-table-minimize-btn",
                                        color="warning", size="sm", outline=True,
-                                       title="Minimize", disabled=True),
+                                       title="Minimize", disabled=True,
+                                       **{"aria-label": "Minimize Candlestick Patterns Table"}),
                             dbc.Button("❌", id="candlestick-table-close-btn",
                                        color="danger", size="sm", outline=True,
-                                       title="Close Table", disabled=True)
+                                       title="Close Table", disabled=True,
+                                       **{"aria-label": "Close Candlestick Patterns Table"})
                         ], size="sm")
-                    ], width=4, className="text-end")
+                    ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                 ])
             ]),
             dbc.Collapse([
@@ -712,20 +725,23 @@ def render_correlation_tab(stored_data, symbol):
                         ], className="mb-0", style={'color': 'white'}),
                         html.Small(f"Priority: {chart['priority'].title()}",
                                    style={'color': priority_color})
-                    ], width=8),
+                    ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
                             dbc.Button("📊", id=f"{chart['id']}-load-btn",
                                        color="success", size="sm", outline=True,
-                                       title="Load Chart"),
+                                       title="Load Chart",
+                                       **{"aria-label": f"Load {chart['name']}"}),
                             dbc.Button("🗕", id=f"{chart['id']}-minimize-btn",
                                        color="warning", size="sm", outline=True,
-                                       title="Minimize", disabled=True),
+                                       title="Minimize", disabled=True,
+                                       **{"aria-label": f"Minimize {chart['name']}"}),
                             dbc.Button("❌", id=f"{chart['id']}-close-btn",
                                        color="danger", size="sm", outline=True,
-                                       title="Close Chart", disabled=True)
+                                       title="Close Chart", disabled=True,
+                                       **{"aria-label": f"Close {chart['name']}"})
                         ], size="sm")
-                    ], width=4, className="text-end")
+                    ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                 ])
             ]),
             dbc.Collapse([
@@ -822,64 +838,7 @@ def render_correlation_tab(stored_data, symbol):
             'gauge': go.Figure().update_layout(title="Error Loading Data", template='plotly_dark')
         }
 
-    # Create interpretation cards from insights
-    interpretation_cards = []
-    if insights:
-        insight_categories = [
-            ('spy', 'Market Correlation'),
-            ('vix', 'Volatility Sensitivity'),
-            ('gold', 'Safe Haven Analysis'),
-            ('market_beta', 'Market Beta Analysis'),
-            ('idiosyncratic', 'Company-Specific Risk'),
-            ('safe_haven', 'Defensive Properties'),
-            ('volatility', 'Volatility Profile'),
-            ('overall', 'Overall Risk Assessment')
-        ]
-
-        for asset_key, category_name in insight_categories:
-            if asset_key in insights and insights[asset_key]:
-                asset_insights = insights[asset_key]
-
-                # Enhanced styling based on category
-                if asset_key in ['market_beta', 'idiosyncratic', 'safe_haven', 'volatility', 'overall']:
-                    card_color = '#FF8C00'  # Orange theme for macro risk
-                    border_style = '2px solid #FF8C00'
-                    icon = '🎯' if asset_key == 'overall' else '📊'
-                else:
-                    card_color = '#00FF88'
-                    border_style = '2px solid #00FF88'
-                    icon = '📈'
-
-                card = dbc.Card(
-                    dbc.CardBody([
-                        html.H5([
-                            html.I(className="fas fa-chart-line me-2"),
-                            f"{icon} {asset_insights.get('title', category_name)}"
-                        ], className="card-title", style={'color': card_color}),
-                        dcc.Markdown(f"**Bottom Line:** {asset_insights.get('summary', '')}",
-                                     style={'color': 'white', 'fontSize': '16px'}),
-                        html.Hr(style={'borderColor': '#444'}),
-                        dcc.Markdown("\n".join(asset_insights.get('details', [])),
-                                     style={'color': '#DDDDDD'})
-                    ]),
-                    className="mb-3",
-                    style={
-                        'backgroundColor': '#1e2126',
-                        'border': border_style,
-                        'borderRadius': '8px'
-                    }
-                )
-                interpretation_cards.append(card)
-
-    if not interpretation_cards:
-        interpretation_cards = [
-            dbc.Alert([
-                html.I(className="fas fa-info-circle me-2"),
-                "Correlation insights are being generated. Please refresh or re-analyze the symbol."
-            ], color="info", className="mb-3")
-        ]
-
-    # Build the main layout with lazy-loading section
+    # Build the main layout with lazy-loading section (interpretations are lazy-loaded via callback)
     lazy_charts_section = html.Div([
         # Header with bulk controls
         dbc.Row([
@@ -921,7 +880,8 @@ def render_correlation_tab(stored_data, symbol):
                     dbc.CardBody([
                         dcc.Graph(figure=charts.get('heatmap', go.Figure()), style={"height": "520px"})
                     ])
-                ], style={'height': "550px", 'backgroundColor': '#1e2126',
+                ], style={'minHeight': "550px", 'maxHeight': "550px", 'overflowY': 'auto',
+                          'backgroundColor': '#1e2126',
                           'border': '1px solid #444',
                           'borderRadius': '8px'}),
                 width=12, lg=7, className="mb-3"
@@ -936,7 +896,8 @@ def render_correlation_tab(stored_data, symbol):
                                    'borderRadius': '10px', 'marginTop': '10px'}
                         )
                     ])
-                ], style={'height': "550px", 'backgroundColor': '#1e2126',
+                ], style={'minHeight': "550px", 'maxHeight': "550px", 'overflowY': 'auto',
+                          'backgroundColor': '#1e2126',
                           'border': '1px solid #444',
                           'borderRadius': '8px'}),
                 width=12, lg=5, className="mb-3"
@@ -958,18 +919,21 @@ def render_correlation_tab(stored_data, symbol):
                         html.H4("📑 Key Interpretations", className="mb-0", style={'color': 'white'}),
                         html.Small("Includes Market Relationship, Fear Sensitivity, Macro Influence, etc.",
                                    style={'color': '#AAAAAA'})
-                    ], width=8),
+                    ], xs=12, md=8),
                     dbc.Col([
                         dbc.ButtonGroup([
                             dbc.Button("📑", id="load-key-interpretations-btn", color="success", size="sm", outline=True,
-                                       title="Load Interpretations"),
+                                       title="Load Interpretations",
+                                       **{"aria-label": "Load Key Interpretations"}),
                             dbc.Button("🗕", id="minimize-key-interpretations-btn", color="warning", size="sm",
                                        outline=True,
-                                       title="Minimize", disabled=True),
+                                       title="Minimize", disabled=True,
+                                       **{"aria-label": "Minimize Key Interpretations"}),
                             dbc.Button("❌", id="close-key-interpretations-btn", color="danger", size="sm", outline=True,
-                                       title="Close", disabled=True)
+                                       title="Close", disabled=True,
+                                       **{"aria-label": "Close Key Interpretations"})
                         ], size="sm")
-                    ], width=4, className="text-end")
+                    ], xs=12, md=4, className="text-md-end mt-2 mt-md-0")
                 ])
             ]),
             dbc.Collapse(

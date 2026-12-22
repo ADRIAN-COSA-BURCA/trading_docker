@@ -1,7 +1,7 @@
 # trading_modular/candlestick_logic.py
 
-import pandas as pd
 from collections import namedtuple
+import pandas as pd
 
 Pattern = namedtuple('Pattern', ['name', 'description'])
 
@@ -88,22 +88,27 @@ def generate_enhanced_pattern_table(patterns, data):
             pattern_data.append(latest_candle_analysis)
 
     # Process the other detected named patterns
+    if data.empty:
+        return pattern_data
+
     sorted_patterns = sorted(patterns, key=lambda x: x[0], reverse=True)
-    current_price = data['Close'].iloc[-1]
+    current_price = float(data['Close'].iloc[-1])
 
     for date, pattern in sorted_patterns:
         try:
-            pattern_price = data.loc[date, 'Close']
+            raw_price = data.loc[date, 'Close']
+            if isinstance(raw_price, pd.Series):
+                raw_price = raw_price.iloc[-1]
+            pattern_price = float(raw_price)
             validation = "⚪ Neutral"
-            # (Validation logic for Confirmed/Pending/Failed remains the same)
-            if 'Bullish' in pattern.name or 'Hammer' in pattern.name:
+            if any(k in pattern.name for k in ('Bullish', 'Hammer', 'Morning Star')):
                 if current_price >= pattern_price * 1.005:
                     validation = "✅ Confirmed"
                 elif current_price >= pattern_price * 0.995:
                     validation = "⏳ Pending"
                 else:
                     validation = "❌ Failed"
-            elif 'Bearish' in pattern.name or 'Shooting Star' in pattern.name:
+            elif any(k in pattern.name for k in ('Bearish', 'Shooting Star', 'Evening Star')):
                 if current_price <= pattern_price * 0.995:
                     validation = "✅ Confirmed"
                 elif current_price <= pattern_price * 1.005:
@@ -118,7 +123,7 @@ def generate_enhanced_pattern_table(patterns, data):
                 'Status': validation,
                 'Description': pattern.description
             })
-        except (KeyError, IndexError):
+        except (KeyError, IndexError, TypeError, ValueError):
             continue
 
     return pattern_data
@@ -198,6 +203,6 @@ def is_enhanced_evening_star(prev2_o, prev2_c, prev_o, prev_c, o, c):
     prev_body = abs(prev_c - prev_o);
     current_body = abs(c - o)
     if prev2_body == 0 or current_body == 0: return False
-    return (prev2_c > prev_o and prev_body < prev2_body * 0.4 and c < o and current_body > prev2_body * 0.6 and c < (
+    return (prev2_c > prev2_o and prev_body < prev2_body * 0.4 and c < o and current_body > prev2_body * 0.6 and c < (
                 prev2_o + prev2_c) / 2 and max(prev_o, prev_c) > prev2_c)
 

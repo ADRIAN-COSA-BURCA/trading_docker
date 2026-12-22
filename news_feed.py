@@ -1,14 +1,17 @@
 # trading_modular/news_feed.py
 
 import feedparser
+import logging
 import os
+import requests
 import time
 import json
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
-import hashlib
-from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FuturesTimeoutError
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+USER_AGENT = "NewsAggregator/1.0"
 
 # RSS Feed Configuration
 RSS_FEEDS = [
@@ -97,48 +100,40 @@ def save_feed_to_cache(source_name, headlines):
 
 
 def fetch_single_feed(source_name, url, max_entries=8):
-    """Fetch a single RSS feed with timeout and caching"""
+    """Fetch a single RSS feed with thread-safe per-request timeout and caching"""
     # First try cache
     cached_headlines = load_cached_feed(source_name)
     if cached_headlines:
-        return source_name, cached_headlines, True  # True indicates from cache
+        return source_name, cached_headlines, True
 
-    # Fetch live with timeout
     headlines = []
     try:
-        # Set feedparser timeout
-        feedparser.USER_AGENT = "NewsAggregator/1.0"
+        resp = requests.get(
+            url,
+            headers={"User-Agent": USER_AGENT},
+            timeout=FEED_TIMEOUT,
+        )
+        resp.raise_for_status()
+        feed = feedparser.parse(resp.content)
 
-        # Use custom socket timeout
-        import socket
-        original_timeout = socket.getdefaulttimeout()
-        socket.setdefaulttimeout(FEED_TIMEOUT)
-
-        try:
-            feed = feedparser.parse(url)
-
-            if hasattr(feed, 'entries') and feed.entries:
-                for entry in feed.entries[:max_entries]:
-                    headline = {
-                        "title": getattr(entry, 'title', 'No title'),
-                        "link": getattr(entry, 'link', ''),
-                        "published": getattr(entry, 'published', ''),
-                        "source": source_name,
-                        "summary": getattr(entry, 'summary', '')[:200] if hasattr(entry, 'summary') else ''
-                    }
-                    headlines.append(headline)
-        finally:
-            socket.setdefaulttimeout(original_timeout)
+        if hasattr(feed, 'entries') and feed.entries:
+            for entry in feed.entries[:max_entries]:
+                headline = {
+                    "title": getattr(entry, 'title', 'No title'),
+                    "link": getattr(entry, 'link', ''),
+                    "published": getattr(entry, 'published', ''),
+                    "source": source_name,
+                    "summary": getattr(entry, 'summary', '')[:200] if hasattr(entry, 'summary') else ''
+                }
+                headlines.append(headline)
 
     except Exception as e:
-        print(f"Error fetching {source_name} ({url}): {e}")
-        # Try to load stale cache as fallback
-        stale_cache = load_cached_feed(source_name, max_age_seconds=24 * 60 * 60)  # 24 hours
+        logger.debug("Error fetching %s (%s): %s", source_name, url, e)
+        stale_cache = load_cached_feed(source_name, max_age_seconds=24 * 60 * 60)
         if stale_cache:
-            print(f"Using stale cache for {source_name}")
+            logger.debug("Using stale cache for %s", source_name)
             return source_name, stale_cache, True
 
-    # Cache the results if we got any
     if headlines:
         save_feed_to_cache(source_name, headlines)
 
@@ -146,14 +141,13 @@ def fetch_single_feed(source_name, url, max_entries=8):
 
 
 def load_master_cache():
-    """Load master headlines cache"""
+    """Load master headlines cache (thread-safe)"""
     global _memory_cache, _memory_cache_timestamp
 
-    # First check memory cache
-    if _memory_cache and (time.time() - _memory_cache_timestamp) < MEMORY_CACHE_TIMEOUT:
-        return _memory_cache.copy()
+    with cache_lock:
+        if _memory_cache and (time.time() - _memory_cache_timestamp) < MEMORY_CACHE_TIMEOUT:
+            return _memory_cache.copy()
 
-    # Then check file cache
     if os.path.exists(MASTER_CACHE_FILE):
         try:
             cache_age = time.time() - os.path.getmtime(MASTER_CACHE_FILE)
@@ -161,13 +155,13 @@ def load_master_cache():
                 with open(MASTER_CACHE_FILE, 'r', encoding='utf-8') as f:
                     cached_data = json.load(f)
 
-                # Update memory cache
-                _memory_cache = cached_data.copy()
-                _memory_cache_timestamp = time.time()
+                with cache_lock:
+                    _memory_cache = cached_data.copy()
+                    _memory_cache_timestamp = time.time()
 
                 return cached_data
         except Exception as e:
-            print(f"Error loading master cache: {e}")
+            logger.warning("Error loading master cache: %s", e)
 
     return None
 
@@ -289,20 +283,22 @@ def fetch_headlines(max_headlines=15, force_refresh=False):
             for source, url in RSS_FEEDS
         }
 
-        # Collect results as they complete
-        for future in as_completed(future_to_feed, timeout=30):  # 30 second total timeout
-            try:
-                source_name, headlines, from_cache = future.result(timeout=5)
-                if headlines:
-                    all_headlines.extend(headlines)
-                    if from_cache:
-                        cached_count += 1
-                    else:
-                        fresh_count += 1
-
-            except Exception as e:
-                source, url = future_to_feed[future]
-                print(f"⚠️ Timeout/error for {source}: {e}")
+        # Collect results as they complete without discarding finished feeds on timeout
+        try:
+            for future in as_completed(future_to_feed, timeout=30):
+                try:
+                    source_name, headlines, from_cache = future.result(timeout=5)
+                    if headlines:
+                        all_headlines.extend(headlines)
+                        if from_cache:
+                            cached_count += 1
+                        else:
+                            fresh_count += 1
+                except Exception as e:
+                    source, url = future_to_feed[future]
+                    logger.warning("Timeout/error for %s: %s", source, e)
+        except FuturesTimeoutError:
+            logger.warning("Overall news fetch timeout reached; keeping %d collected headlines", len(all_headlines))
 
     # Process and sort headlines
     if all_headlines:
@@ -343,28 +339,26 @@ def fetch_headlines(max_headlines=15, force_refresh=False):
 
 
 def clear_cache():
-    """Clear all caches"""
+    """Clear all caches (thread-safe)"""
     global _memory_cache, _memory_cache_timestamp
 
     try:
-        # Clear memory cache
-        _memory_cache = {}
-        _memory_cache_timestamp = 0
+        with cache_lock:
+            _memory_cache = {}
+            _memory_cache_timestamp = 0
 
-        # Clear master cache
-        if os.path.exists(MASTER_CACHE_FILE):
-            os.remove(MASTER_CACHE_FILE)
+            if os.path.exists(MASTER_CACHE_FILE):
+                os.remove(MASTER_CACHE_FILE)
 
-        # Clear individual feed caches
-        if os.path.exists(INDIVIDUAL_CACHE_DIR):
-            for file in os.listdir(INDIVIDUAL_CACHE_DIR):
-                if file.endswith('.json'):
-                    os.remove(os.path.join(INDIVIDUAL_CACHE_DIR, file))
+            if os.path.exists(INDIVIDUAL_CACHE_DIR):
+                for file in os.listdir(INDIVIDUAL_CACHE_DIR):
+                    if file.endswith('.json'):
+                        os.remove(os.path.join(INDIVIDUAL_CACHE_DIR, file))
 
-        print("✅ All news caches cleared")
+        logger.info("All news caches cleared")
 
     except Exception as e:
-        print(f"Error clearing cache: {e}")
+        logger.warning("Error clearing cache: %s", e)
 
 
 def get_cache_stats():
