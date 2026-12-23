@@ -422,232 +422,240 @@ def register_analysis_callbacks(app):
         )
 
     def _compute_technical_facts(stored_data, symbol):
-        facts = {}
+        return build_technical_facts(stored_data, symbol, include_live_lookups=True)
 
-        try:
-            df = pd.DataFrame(stored_data.get('data_df', []))
-            idx = pd.to_datetime(stored_data.get('data_df_index', []))
-            if not df.empty and len(idx) == len(df):
-                df.index = idx
-                close = df['Close'].dropna()
-                volume = df['Volume'].dropna() if 'Volume' in df else None
 
-                if len(close) >= 200:
-                    ma200 = close.rolling(200).mean().iloc[-1]
-                    facts['ma_200'] = round(float(ma200), 2)
-                    facts['price_vs_200ma'] = 'above' if close.iloc[-1] > ma200 else 'below'
+def build_technical_facts(stored_data, symbol, include_live_lookups=True):
+    """Build verified technical and contextual facts dict used by ai_engine."""
+    facts = {}
 
-                diffs = close.diff().dropna()
-                streak, direction = 0, None
-                for d in diffs.iloc[::-1]:
-                    if d == 0:
-                        break
-                    cur_dir = 'up' if d > 0 else 'down'
-                    if direction is None:
-                        direction, streak = cur_dir, 1
-                    elif cur_dir == direction:
-                        streak += 1
-                    else:
-                        break
-                if streak >= 3:
-                    facts['streak_days'] = streak
-                    facts['streak_direction'] = direction
+    try:
+        df = pd.DataFrame(stored_data.get('data_df', []))
+        idx = pd.to_datetime(stored_data.get('data_df_index', []))
+        if not df.empty and len(idx) == len(df):
+            df.index = idx
+            close = df['Close'].dropna()
+            volume = df['Volume'].dropna() if 'Volume' in df else None
 
-                if volume is not None and len(volume) >= 20:
-                    avg_vol_20 = volume.iloc[-21:-1].mean()
-                    latest_vol = volume.iloc[-1]
-                    if avg_vol_20 > 0:
-                        vol_change_pct = round((latest_vol - avg_vol_20) / avg_vol_20 * 100, 1)
-                        if abs(vol_change_pct) >= 50:
-                            facts['volume_change_pct'] = vol_change_pct
+            if len(close) >= 200:
+                ma200 = close.rolling(200).mean().iloc[-1]
+                facts['ma_200'] = round(float(ma200), 2)
+                facts['price_vs_200ma'] = 'above' if close.iloc[-1] > ma200 else 'below'
 
-                if len(close) >= 40:
-                    rets = close.pct_change().dropna()
-                    recent_vol = rets.iloc[-10:].std()
-                    prior_vol = rets.iloc[-30:-10].std()
-                    if prior_vol and prior_vol > 0:
-                        vol_shift_pct = round((recent_vol - prior_vol) / prior_vol * 100, 1)
-                        if abs(vol_shift_pct) >= 40:
-                            facts['volatility_change_pct'] = vol_shift_pct
-
-            info = stored_data.get('company_info_dict') or {}
-            week52high = info.get('fiftyTwoWeekHigh')
-            week52low = info.get('fiftyTwoWeekLow')
-            current_price = stored_data.get('current_price')
-
-            # --- FIX 2: cap/contextualize extreme 52-week-low percentages ---
-            if week52high and current_price:
-                facts['pct_from_52w_high'] = round((current_price - week52high) / week52high * 100, 2)
-                facts['week_52_high_price'] = round(float(week52high), 2)
-
-            if week52low and current_price:
-                pct_from_low = round((current_price - week52low) / week52low * 100, 2)
-                facts['week_52_low_price'] = round(float(week52low), 2)
-                if pct_from_low > 150:
-                    # Extremely depressed low (e.g. post-crash rebound) — report as
-                    # a qualitative "strong rebound" flag with actual prices instead
-                    # of a raw, misleading percentage.
-                    facts['rebound_from_depressed_low'] = True
-                    facts['pct_from_52w_low'] = pct_from_low  # kept for internal reference only
+            diffs = close.diff().dropna()
+            streak, direction = 0, None
+            for d in diffs.iloc[::-1]:
+                if d == 0:
+                    break
+                cur_dir = 'up' if d > 0 else 'down'
+                if direction is None:
+                    direction, streak = cur_dir, 1
+                elif cur_dir == direction:
+                    streak += 1
                 else:
-                    facts['pct_from_52w_low'] = pct_from_low
+                    break
+            if streak >= 3:
+                facts['streak_days'] = streak
+                facts['streak_direction'] = direction
 
-            facts['sector'] = info.get('sector')
-            facts['currency'] = info.get('currency')
-            facts['industry'] = info.get('industry')
+            if volume is not None and len(volume) >= 20:
+                avg_vol_20 = volume.iloc[-21:-1].mean()
+                latest_vol = volume.iloc[-1]
+                if avg_vol_20 > 0:
+                    vol_change_pct = round((latest_vol - avg_vol_20) / avg_vol_20 * 100, 1)
+                    if abs(vol_change_pct) >= 50:
+                        facts['volume_change_pct'] = vol_change_pct
 
-            raw_div_yield = info.get('dividendYield')
-            if isinstance(raw_div_yield, (int, float)):
-                # yfinance returns either decimal (0.04) or percent (4.0) depending on version/ticker
-                div_yield_pct = raw_div_yield * 100 if 0 < raw_div_yield < 1 else raw_div_yield
-                if div_yield_pct >= DIVIDEND_YIELD_MIN_PCT:
-                    facts['dividend_yield'] = round(div_yield_pct, 2)
-            # else: below materiality threshold, omit entirely rather than mention it
+            if len(close) >= 40:
+                rets = close.pct_change().dropna()
+                recent_vol = rets.iloc[-10:].std()
+                prior_vol = rets.iloc[-30:-10].std()
+                if prior_vol and prior_vol > 0:
+                    vol_shift_pct = round((recent_vol - prior_vol) / prior_vol * 100, 1)
+                    if abs(vol_shift_pct) >= 40:
+                        facts['volatility_change_pct'] = vol_shift_pct
 
-            # --- FIX 3: normalize short-percent-of-float units ---
-            # yfinance has been observed to return this as either a raw fraction
-            # (0.0047) or an already-scaled percentage (6.68) depending on ticker/
-            # version. Normalize so downstream text is always a true percentage.
-            raw_short_pct = info.get('shortPercentOfFloat')
-            if raw_short_pct is not None:
-                facts['short_percent_of_float'] = round(
-                    raw_short_pct * 100 if raw_short_pct < 1 else raw_short_pct, 2
+        info = stored_data.get('company_info_dict') or {}
+        week52high = info.get('fiftyTwoWeekHigh')
+        week52low = info.get('fiftyTwoWeekLow')
+        current_price = stored_data.get('current_price')
+
+        # --- FIX 2: cap/contextualize extreme 52-week-low percentages ---
+        if week52high and current_price:
+            facts['pct_from_52w_high'] = round((current_price - week52high) / week52high * 100, 2)
+            facts['week_52_high_price'] = round(float(week52high), 2)
+
+        if week52low and current_price:
+            pct_from_low = round((current_price - week52low) / week52low * 100, 2)
+            facts['week_52_low_price'] = round(float(week52low), 2)
+            if pct_from_low > 150:
+                # Extremely depressed low (e.g. post-crash rebound) — report as
+                # a qualitative "strong rebound" flag with actual prices instead
+                # of a raw, misleading percentage.
+                facts['rebound_from_depressed_low'] = True
+                facts['pct_from_52w_low'] = pct_from_low  # kept for internal reference only
+            else:
+                facts['pct_from_52w_low'] = pct_from_low
+
+        facts['sector'] = info.get('sector')
+        facts['currency'] = info.get('currency')
+        facts['industry'] = info.get('industry')
+
+        raw_div_yield = info.get('dividendYield')
+        if isinstance(raw_div_yield, (int, float)):
+            # yfinance returns either decimal (0.04) or percent (4.0) depending on version/ticker
+            div_yield_pct = raw_div_yield * 100 if 0 < raw_div_yield < 1 else raw_div_yield
+            if div_yield_pct >= DIVIDEND_YIELD_MIN_PCT:
+                facts['dividend_yield'] = round(div_yield_pct, 2)
+        # else: below materiality threshold, omit entirely rather than mention it
+
+        # --- FIX 3: normalize short-percent-of-float units ---
+        # yfinance has been observed to return this as either a raw fraction
+        # (0.0047) or an already-scaled percentage (6.68) depending on ticker/
+        # version. Normalize so downstream text is always a true percentage.
+        raw_short_pct = info.get('shortPercentOfFloat')
+        if raw_short_pct is not None:
+            facts['short_percent_of_float'] = round(
+                raw_short_pct * 100 if raw_short_pct < 1 else raw_short_pct, 2
+            )
+
+        indicators_df = stored_data.get('indicators_df')
+        if indicators_df:
+            last_row = indicators_df[-1]
+            rsi = last_row.get('RSI_14')
+            if rsi is None:
+                rsi = last_row.get('RSI14') or last_row.get('rsi14')
+            if rsi is not None:
+                facts['rsi'] = round(float(rsi), 1)
+                facts['rsi_label'] = (
+                    'overbought' if rsi >= 70 else 'oversold' if rsi <= 30 else 'neutral'
                 )
 
-            indicators_df = stored_data.get('indicators_df')
-            if indicators_df:
-                last_row = indicators_df[-1]
-                rsi = last_row.get('RSI_14')
-                if rsi is None:
-                    rsi = last_row.get('RSI14') or last_row.get('rsi14')
-                if rsi is not None:
-                    facts['rsi'] = round(float(rsi), 1)
-                    facts['rsi_label'] = (
-                        'overbought' if rsi >= 70 else 'oversold' if rsi <= 30 else 'neutral'
-                    )
+        mtfa = stored_data.get('mtfa_data') or {}
+        scores = {tf: v.get('Score') for tf, v in mtfa.items() if v.get('Score') is not None}
+        if scores:
+            from scoring import compute_timeframe_alignment
+            alignment_info = compute_timeframe_alignment(scores, midpoint=5.0, neutral_band=0.25)
+            facts['mtfa_scores'] = scores
+            facts['mtfa_alignment'] = alignment_info['alignment']
+            facts['mtfa_alignment_summary'] = alignment_info['summary']
+            facts['mtfa_timeframe_labels'] = alignment_info['labels']
 
-            mtfa = stored_data.get('mtfa_data') or {}
-            scores = {tf: v.get('Score') for tf, v in mtfa.items() if v.get('Score') is not None}
-            if scores:
-                from scoring import compute_timeframe_alignment
-                alignment_info = compute_timeframe_alignment(scores, midpoint=5.0, neutral_band=0.25)
-                facts['mtfa_scores'] = scores
-                facts['mtfa_alignment'] = alignment_info['alignment']
-                facts['mtfa_alignment_summary'] = alignment_info['summary']
-                facts['mtfa_timeframe_labels'] = alignment_info['labels']
+        intrinsic = stored_data.get('intrinsic_value')
+        if intrinsic and current_price:
+            blended = intrinsic.get('intrinsic') if isinstance(intrinsic, dict) else None
+            if blended:
+                diff_pct = round((blended - current_price) / current_price * 100, 1)
+                facts['valuation_gap_pct'] = diff_pct
 
-            intrinsic = stored_data.get('intrinsic_value')
-            if intrinsic and current_price:
-                blended = intrinsic.get('intrinsic') if isinstance(intrinsic, dict) else None
-                if blended:
-                    diff_pct = round((blended - current_price) / current_price * 100, 1)
-                    facts['valuation_gap_pct'] = diff_pct
+    except Exception as e:
+        print(f"[AI facts] computation error for {symbol}: {e}")
 
-        except Exception as e:
-            print(f"[AI facts] computation error for {symbol}: {e}")
-
-        # Live lookups — best-effort, never break the callback
-        try:
-            import yfinance as yf
-            t = yf.Ticker(symbol)
-            now_ts = pd.Timestamp.now()
-
-            # --- FIX 1: validate dividend date is actually in the future ---
-            try:
-                cal = t.calendar
-                if isinstance(cal, dict) and cal.get('Dividend Date'):
-                    div_date = pd.Timestamp(cal.get('Dividend Date'))
-                    div_date_naive = div_date.tz_localize(None) if div_date.tzinfo else div_date
-                    if div_date_naive > now_ts:
-                        facts['next_dividend_date'] = str(div_date_naive.date())
-                    # else: stale/past date, omit entirely rather than misrepresent it
-            except Exception:
-                pass
-
-            try:
-                earnings = t.earnings_dates
-                if earnings is not None and not earnings.empty:
-                    tz = earnings.index.tz
-                    now_cmp = pd.Timestamp.now(tz=tz) if tz else now_ts
-                    future_dates = earnings[earnings.index > now_cmp]
-                    if not future_dates.empty:
-                        facts['next_earnings_date'] = str(future_dates.index[0].date())
-            except Exception:
-                pass
-
-            try:
-                targets = t.get_analyst_price_targets()
-                if targets and targets.get('mean'):
-                    facts['analyst_target_mean'] = round(float(targets['mean']), 2)
-                    if current_price:
-                        facts['analyst_target_upside_pct'] = round(
-                            (targets['mean'] - current_price) / current_price * 100, 1
-                        )
-            except Exception:
-                pass
-
-            try:
-                recs = t.get_recommendations()
-                if recs is not None and not recs.empty:
-                    latest = recs.iloc[0]
-                    prior = recs.iloc[1] if len(recs) > 1 else None
-                    facts['analyst_consensus_latest'] = {
-                        'strongBuy': int(latest.get('strongBuy', 0)),
-                        'buy': int(latest.get('buy', 0)),
-                        'hold': int(latest.get('hold', 0)),
-                        'sell': int(latest.get('sell', 0)),
-                        'strongSell': int(latest.get('strongSell', 0)),
-                    }
-                    if prior is not None:
-                        buy_now = latest.get('strongBuy', 0) + latest.get('buy', 0)
-                        buy_prior = prior.get('strongBuy', 0) + prior.get('buy', 0)
-                        if buy_prior:
-                            facts['analyst_sentiment_trend'] = (
-                                'improving' if buy_now > buy_prior else
-                                'declining' if buy_now < buy_prior else 'stable'
-                            )
-            except Exception:
-                pass
-
-            try:
-                insiders = t.insider_transactions
-                if insiders is not None and not insiders.empty:
-                    latest = insiders.iloc[0]
-                    tx_date_raw = latest.get('Start Date', 'N/A')
-                    shares_raw = str(latest.get('Shares', '0'))
-                    try:
-                        shares_num = int(shares_raw.replace(',', '').strip())
-                    except (ValueError, AttributeError):
-                        shares_num = 0
-
-                    if shares_num >= INSIDER_MIN_SHARES:
-                        facts['latest_insider_transaction'] = {
-                            'insider': str(latest.get('Insider', 'N/A')),
-                            'transaction_type': str(latest.get('Transaction', 'N/A')),
-                            'shares': str(latest.get('Shares', 'N/A')),
-                            'date': str(tx_date_raw),
-                        }
-                    # else: below materiality threshold vs. shares outstanding, omit
-            except Exception:
-                pass
-
-            try:
-                from news_feed import fetch_headlines
-                all_headlines = fetch_headlines(max_headlines=20)
-                if all_headlines:
-                    sym_upper = symbol.upper()
-                    sym_base = sym_upper.split('.')[0]
-                    matched = [
-                        h for h in all_headlines
-                        if sym_upper in (h.get('title') or '').upper()
-                        or (len(sym_base) >= 3 and sym_base in (h.get('title') or '').upper())
-                    ]
-                    selected = matched[:3] if matched else all_headlines[:3]
-                    facts['recent_headlines'] = [h.get('title') for h in selected if h.get('title')]
-            except Exception as e:
-                logger.debug("Headline lookup failed for %s: %s", symbol, e)
-
-        except Exception as e:
-            print(f"[AI facts] live lookup error for {symbol}: {e}")
-
+    if not include_live_lookups:
         return facts
+
+    # Live lookups — best-effort, never break the callback
+    try:
+        import yfinance as yf
+        t = yf.Ticker(symbol)
+        now_ts = pd.Timestamp.now()
+
+        # --- FIX 1: validate dividend date is actually in the future ---
+        try:
+            cal = t.calendar
+            if isinstance(cal, dict) and cal.get('Dividend Date'):
+                div_date = pd.Timestamp(cal.get('Dividend Date'))
+                div_date_naive = div_date.tz_localize(None) if div_date.tzinfo else div_date
+                if div_date_naive > now_ts:
+                    facts['next_dividend_date'] = str(div_date_naive.date())
+                # else: stale/past date, omit entirely rather than misrepresent it
+        except Exception:
+            pass
+
+        try:
+            earnings = t.earnings_dates
+            if earnings is not None and not earnings.empty:
+                tz = earnings.index.tz
+                now_cmp = pd.Timestamp.now(tz=tz) if tz else now_ts
+                future_dates = earnings[earnings.index > now_cmp]
+                if not future_dates.empty:
+                    facts['next_earnings_date'] = str(future_dates.index[0].date())
+        except Exception:
+            pass
+
+        try:
+            targets = t.get_analyst_price_targets()
+            if targets and targets.get('mean'):
+                facts['analyst_target_mean'] = round(float(targets['mean']), 2)
+                if current_price:
+                    facts['analyst_target_upside_pct'] = round(
+                        (targets['mean'] - current_price) / current_price * 100, 1
+                    )
+        except Exception:
+            pass
+
+        try:
+            recs = t.get_recommendations()
+            if recs is not None and not recs.empty:
+                latest = recs.iloc[0]
+                prior = recs.iloc[1] if len(recs) > 1 else None
+                facts['analyst_consensus_latest'] = {
+                    'strongBuy': int(latest.get('strongBuy', 0)),
+                    'buy': int(latest.get('buy', 0)),
+                    'hold': int(latest.get('hold', 0)),
+                    'sell': int(latest.get('sell', 0)),
+                    'strongSell': int(latest.get('strongSell', 0)),
+                }
+                if prior is not None:
+                    buy_now = latest.get('strongBuy', 0) + latest.get('buy', 0)
+                    buy_prior = prior.get('strongBuy', 0) + prior.get('buy', 0)
+                    if buy_prior:
+                        facts['analyst_sentiment_trend'] = (
+                            'improving' if buy_now > buy_prior else
+                            'declining' if buy_now < buy_prior else 'stable'
+                        )
+        except Exception:
+            pass
+
+        try:
+            insiders = t.insider_transactions
+            if insiders is not None and not insiders.empty:
+                latest = insiders.iloc[0]
+                tx_date_raw = latest.get('Start Date', 'N/A')
+                shares_raw = str(latest.get('Shares', '0'))
+                try:
+                    shares_num = int(shares_raw.replace(',', '').strip())
+                except (ValueError, AttributeError):
+                    shares_num = 0
+
+                if shares_num >= INSIDER_MIN_SHARES:
+                    facts['latest_insider_transaction'] = {
+                        'insider': str(latest.get('Insider', 'N/A')),
+                        'transaction_type': str(latest.get('Transaction', 'N/A')),
+                        'shares': str(latest.get('Shares', 'N/A')),
+                        'date': str(tx_date_raw),
+                    }
+                # else: below materiality threshold vs. shares outstanding, omit
+        except Exception:
+            pass
+
+        try:
+            from news_feed import fetch_headlines
+            all_headlines = fetch_headlines(max_headlines=20)
+            if all_headlines:
+                sym_upper = symbol.upper()
+                sym_base = sym_upper.split('.')[0]
+                matched = [
+                    h for h in all_headlines
+                    if sym_upper in (h.get('title') or '').upper()
+                    or (len(sym_base) >= 3 and sym_base in (h.get('title') or '').upper())
+                ]
+                selected = matched[:3] if matched else all_headlines[:3]
+                facts['recent_headlines'] = [h.get('title') for h in selected if h.get('title')]
+        except Exception as e:
+            logger.debug("Headline lookup failed for %s: %s", symbol, e)
+
+    except Exception as e:
+        print(f"[AI facts] live lookup error for {symbol}: {e}")
+
+    return facts
