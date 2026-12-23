@@ -59,6 +59,51 @@ class TestCharts(unittest.TestCase):
             fig = fn()
             self.assertIsNotNone(fig)
 
+    def test_charts_handle_object_dtype_none_columns_from_dcc_store(self):
+        idx = pd.date_range("2025-01-01", periods=10, freq="B")
+        data = pd.DataFrame(
+            {"Open": 100.0, "High": 102.0, "Low": 98.0, "Close": 101.0, "Volume": 1000.0},
+            index=idx,
+        )
+        # Simulate dcc.Store JSON round-trip where all-NaN SMA_200 arrives as object-dtype None
+        ind = pd.DataFrame(
+            {
+                "SMA_50": pd.Series([None] * 10, index=idx, dtype=object),
+                "SMA_200": pd.Series([None] * 10, index=idx, dtype=object),
+                "MACD": pd.Series([None] * 10, index=idx, dtype=object),
+                "MACDs": pd.Series([None] * 10, index=idx, dtype=object),
+                "MACDh": pd.Series([None] * 10, index=idx, dtype=object),
+                "BBL": pd.Series([None] * 10, index=idx, dtype=object),
+                "BBM": pd.Series([None] * 10, index=idx, dtype=object),
+                "BBU": pd.Series([None] * 10, index=idx, dtype=object),
+                "EMA_short": pd.Series([None] * 10, index=idx, dtype=object),
+                "EMA_long": pd.Series([None] * 10, index=idx, dtype=object),
+                "ICHIMOKU_CONV": pd.Series([None] * 10, index=idx, dtype=object),
+                "ICHIMOKU_BASE": pd.Series([None] * 10, index=idx, dtype=object),
+                "ICHIMOKU_SPANA": pd.Series([None] * 10, index=idx, dtype=object),
+                "ICHIMOKU_SPANB": pd.Series([None] * 10, index=idx, dtype=object),
+                "ATR": pd.Series([None] * 10, index=idx, dtype=object),
+            },
+            index=idx,
+        )
+        for fn in (
+            lambda: charts.create_price_chart(data, ind),
+            lambda: charts.create_macd_chart(ind),
+            lambda: charts.create_bollinger_bands_chart(data, ind),
+            lambda: charts.create_ema_chart(data, ind),
+            lambda: charts.create_ichimoku_chart(data, ind),
+            lambda: charts.create_atr_chart(ind),
+        ):
+            fig = fn()
+            self.assertIsNotNone(fig)
+
+    def test_macro_risk_gauge_wraps_long_text_and_shows_zero_threshold(self):
+        long_text = "High-Beta Regime | Score: 0/100 | β=2.84, σ=66.2% | Risk: Mkt 55%, Idio 45%, Safe score 0"
+        fig = charts.create_macro_risk_gauge(0, "#FF4444", long_text)
+        indicator = fig.data[0]
+        self.assertIn("<br>", indicator.title.text)
+        self.assertEqual(indicator.gauge.threshold.value, 0)
+
 
 class TestMarketTicker(unittest.TestCase):
     def test_neutral_ticker_item_has_readable_color(self):

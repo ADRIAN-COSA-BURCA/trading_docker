@@ -6,6 +6,12 @@ import pandas as pd
 import numpy as np
 
 
+def _finite_numeric(series_list):
+    """Concatenate series, coerce object/None values to float, and keep finite entries only."""
+    vals = pd.to_numeric(pd.concat(series_list), errors='coerce').dropna()
+    return vals[np.isfinite(vals)]
+
+
 
 
 def create_correlation_price_chart(price_data, primary_symbol, comparison_symbol):
@@ -377,10 +383,16 @@ def create_macro_risk_gauge(gauge_value, gauge_color, gauge_text):
     """
     Creates a gauge to visualize the current macro risk environment.
     """
+    display_text = str(gauge_text or "")
+    if " | " in display_text and "<br>" not in display_text:
+        parts = display_text.split(" | ")
+        if len(parts) >= 3:
+            display_text = " | ".join(parts[:2]) + "<br>" + " | ".join(parts[2:])
+
     fig = go.Figure(go.Indicator(
         mode="gauge+number",
         value=gauge_value,
-        title={'text': gauge_text, 'font': {'size': 12}},
+        title={'text': display_text, 'font': {'size': 11}},
         domain={'x': [0, 1], 'y': [0, 1]},
         gauge={
             'axis': {'range': [0, 100], 'tickwidth': 1, 'tickcolor': "darkblue"},
@@ -390,6 +402,11 @@ def create_macro_risk_gauge(gauge_value, gauge_color, gauge_text):
                 {'range': [35, 65], 'color': 'rgba(255, 170, 0, 0.7)'},  # Neutral
                 {'range': [65, 100], 'color': 'rgba(0, 255, 136, 0.7)'}  # Risk-On
             ],
+            'threshold': {
+                'line': {'color': '#FFFFFF', 'width': 4},
+                'thickness': 0.8,
+                'value': gauge_value
+            },
         }
     ))
     fig.update_layout(
@@ -401,7 +418,7 @@ def create_macro_risk_gauge(gauge_value, gauge_color, gauge_text):
         },
         template='plotly_dark',
         height=400,
-
+        margin=dict(l=20, r=20, t=60, b=10),
     )
     return fig
 
@@ -470,8 +487,7 @@ def create_price_chart(data, indicators):
     ), row=1, col=1)
 
     # Y-Axis Padding
-    combined_vals = pd.concat([data['Low'], data['High'], indicators['SMA_50'], indicators['SMA_200']]).dropna()
-    combined_vals = combined_vals[np.isfinite(combined_vals)]
+    combined_vals = _finite_numeric([data['Low'], data['High'], indicators['SMA_50'], indicators['SMA_200']])
     y_range = None
     if not combined_vals.empty:
         min_val = float(combined_vals.min())
@@ -479,7 +495,9 @@ def create_price_chart(data, indicators):
         padding = (max_val - min_val) * 0.15 if max_val != min_val else abs(max_val) * 0.05 or 1.0
         y_range = [min_val - padding, max_val + padding]
 
-    colors = np.where(data['Close'] < data['Open'], 'red', 'green')
+    close_num = pd.to_numeric(data['Close'], errors='coerce')
+    open_num = pd.to_numeric(data['Open'], errors='coerce')
+    colors = np.where(close_num < open_num, 'red', 'green')
     fig.add_trace(go.Bar(x=data.index, y=data['Volume'], name='Volume', marker_color=colors), row=2, col=1)
 
     fig.update_layout(
@@ -581,7 +599,8 @@ def create_macd_chart(indicators):
     fig.add_trace(go.Scatter(x=indicators.index, y=indicators['MACDs'], line=dict(color='red', width=2), name='Signal'),
                   row=1, col=1)
 
-    colors = ['green' if val >= 0 else 'red' for val in indicators['MACDh']]
+    macdh_num = pd.to_numeric(indicators['MACDh'], errors='coerce')
+    colors = np.where(macdh_num >= 0, 'green', 'red')
     fig.add_trace(go.Bar(x=indicators.index, y=indicators['MACDh'], name='Histogram', marker_color=colors), row=2,
                   col=1)
 
@@ -594,16 +613,14 @@ def create_macd_chart(indicators):
     )
 
     # Y-Axis Padding for MACD lines
-    combined_series = pd.concat([indicators['MACD'], indicators['MACDs']]).dropna()
-    combined_series = combined_series[np.isfinite(combined_series)]
+    combined_series = _finite_numeric([indicators['MACD'], indicators['MACDs']])
     if not combined_series.empty:
         min_val, max_val = float(combined_series.min()), float(combined_series.max())
         padding = (max_val - min_val) * 0.15 if max_val != min_val else abs(max_val) * 0.05 or 1.0
         fig.update_yaxes(range=[min_val - padding, max_val + padding], row=1, col=1)
 
     # Y-Axis Padding for Histogram
-    hist_series = indicators['MACDh'].dropna()
-    hist_series = hist_series[np.isfinite(hist_series)]
+    hist_series = _finite_numeric([indicators['MACDh']])
     if not hist_series.empty:
         min_hist, max_hist = float(hist_series.min()), float(hist_series.max())
         padding_hist = (max_hist - min_hist) * 0.15 if max_hist != min_hist else abs(max_hist) * 0.05 or 1.0
@@ -626,8 +643,7 @@ def create_bollinger_bands_chart(data, indicators):
                              name='Middle Band (SMA 20)'))
 
     # Y-Axis Padding
-    combined_bb = pd.concat([data['Low'], data['High'], indicators['BBL'], indicators['BBU']]).dropna()
-    combined_bb = combined_bb[np.isfinite(combined_bb)]
+    combined_bb = _finite_numeric([data['Low'], data['High'], indicators['BBL'], indicators['BBU']])
     yaxis_cfg = {}
     if not combined_bb.empty:
         min_val, max_val = float(combined_bb.min()), float(combined_bb.max())
@@ -718,8 +734,7 @@ def create_ema_chart(data, indicators):
         go.Scatter(x=indicators.index, y=indicators['EMA_long'], line=dict(color='red', width=2), name='EMA 26'))
 
     # Y-Axis Padding
-    combined_series = pd.concat([data['Close'], indicators['EMA_short'], indicators['EMA_long']]).dropna()
-    combined_series = combined_series[np.isfinite(combined_series)]
+    combined_series = _finite_numeric([data['Close'], indicators['EMA_short'], indicators['EMA_long']])
     yaxis_cfg = {}
     if not combined_series.empty:
         min_val, max_val = float(combined_series.min()), float(combined_series.max())
@@ -752,14 +767,13 @@ def create_ichimoku_chart(data, indicators):
                              name='Leading Span B', fill='tonexty', fillcolor='rgba(0, 255, 0, 0.1)'))
 
     # Y-Axis Padding
-    combined_series = pd.concat([
+    combined_series = _finite_numeric([
         data['Close'],
         indicators['ICHIMOKU_CONV'],
         indicators['ICHIMOKU_BASE'],
         indicators['ICHIMOKU_SPANA'],
         indicators['ICHIMOKU_SPANB']
-    ]).dropna()
-    combined_series = combined_series[np.isfinite(combined_series)]
+    ])
     yaxis_cfg = {}
     if not combined_series.empty:
         min_val, max_val = float(combined_series.min()), float(combined_series.max())
@@ -807,8 +821,7 @@ def create_atr_chart(indicators):
         go.Scatter(x=indicators.index, y=indicators['ATR'], line=dict(color='orange', width=2), name='ATR (14)'))
 
     # Y-Axis Padding
-    atr_series = indicators['ATR'].dropna()
-    atr_series = atr_series[np.isfinite(atr_series)]
+    atr_series = _finite_numeric([indicators['ATR']])
     yaxis_cfg = {}
     if not atr_series.empty:
         min_val, max_val = float(atr_series.min()), float(atr_series.max())

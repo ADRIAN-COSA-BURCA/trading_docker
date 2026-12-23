@@ -22,6 +22,14 @@ def ensure_float_columns(data):
         if col in data.columns:
             data[col] = pd.to_numeric(data[col], errors='coerce').astype('float64')
 
+    # Drop rows with missing Close (e.g. trailing unsettled NaN bar on London .L feeds)
+    # and fill partial missing O/H/L entries on valid-Close rows from Close.
+    if 'Close' in data.columns:
+        data = data.dropna(subset=['Close'])
+        for col in ['Open', 'High', 'Low']:
+            if col in data.columns:
+                data[col] = data[col].fillna(data['Close'])
+
     # Handle Volume column - keep as float64 since volume can be fractional
     if 'Volume' in data.columns:
         data['Volume'] = pd.to_numeric(data['Volume'], errors='coerce').fillna(0).astype('float64')

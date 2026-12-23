@@ -201,6 +201,49 @@ class TestIchimokuWarningAndEquivalence(unittest.TestCase):
         pd.testing.assert_series_equal(ind["ICHIMOKU_SPANB"], ref_ich["ISB_26"], check_names=False)
         pd.testing.assert_series_equal(ind["ICHIMOKU_CHIKOU"], df["Close"].shift(-26), check_names=False)
 
+    def test_6mo_trailing_nan_row_does_not_break_indicators(self):
+        import analysis_engine
+        import data_processors
+
+        idx = pd.date_range("2024-06-01", periods=127, freq="B")
+        rng = np.random.default_rng(7)
+        close = 100.0 + np.cumsum(rng.normal(0.05, 1.0, size=127))
+        df = pd.DataFrame(
+            {
+                "Open": close - 0.2,
+                "High": close + 1.0,
+                "Low": close - 1.0,
+                "Close": close,
+                "Volume": rng.integers(100_000, 500_000, size=127).astype(float),
+            },
+            index=idx,
+        )
+        # Inject trailing unsettled NaN bar typical of London .L feeds
+        df.iloc[-1] = np.nan
+
+        clean = data_processors.ensure_float_columns(df)
+        self.assertEqual(len(clean), 126)
+        ind = data_processors.calculate_all_indicators(clean)
+
+        _, ema_expl = analysis_engine.analyze_ema(ind, clean)
+        _, ich_expl = analysis_engine.analyze_ichimoku(ind, clean)
+        _, bb_expl = analysis_engine.analyze_bollinger_bands(clean, ind)
+        _, mfi_expl = analysis_engine.analyze_mfi(ind)
+        _, _, sr_expl = analysis_engine.analyze_support_resistance(clean)
+        _, gd_expl = analysis_engine.analyze_golden_death_cross(clean)
+
+        for label, expl in (
+            ("EMA", ema_expl),
+            ("Ichimoku", ich_expl),
+            ("BB", bb_expl),
+            ("MFI", mfi_expl),
+            ("SR", sr_expl),
+        ):
+            self.assertNotIn("NaN", expl, f"{label} returned NaN: {expl}")
+            self.assertNotIn("data invalid", expl, f"{label} returned invalid: {expl}")
+        # Golden/Death cross genuinely requires 200 bars
+        self.assertIn("Insufficient data for Golden/Death cross", gd_expl)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -318,6 +318,9 @@ def fetch_data(symbol, period):
             data = data.stack(level=0).rename_axis(['Date', 'Price']).reset_index()
             data = data.pivot(index='Date', columns='Price', values='Close')
 
+    if data is not None and not data.empty and 'Close' in data.columns:
+        data = data.dropna(subset=['Close'])
+
     if data is not None and not data.empty:
         with _yf_cache_lock:
             if len(_yf_ttl_cache) >= 128:

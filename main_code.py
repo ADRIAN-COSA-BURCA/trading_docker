@@ -213,32 +213,38 @@ def update_summary_chart_lazy(n1d, n5d, n1m, n6m, n1y, n5y, nmax, stored_data, c
         ticker = yf.Ticker(symbol)
         new_data = ticker.history(period=chart_period, interval=interval, auto_adjust=True)
 
-        # Performance calculation
+        # Performance calculation (drop trailing NaN close bars common on .L feeds)
         performance_text_element = html.Div()
-        if not new_data.empty and len(new_data) > 1:
-            start_price = new_data['Close'].iloc[0]
-            end_price = new_data['Close'].iloc[-1]
-            perf_pct = ((end_price - start_price) / start_price) * 100
+        valid_close = (
+            pd.to_numeric(new_data['Close'], errors='coerce').dropna()
+            if not new_data.empty and 'Close' in new_data.columns
+            else pd.Series(dtype=float)
+        )
+        if len(valid_close) > 1:
+            start_price = float(valid_close.iloc[0])
+            end_price = float(valid_close.iloc[-1])
+            perf_pct = ((end_price - start_price) / start_price) * 100 if start_price != 0 else float('nan')
 
-            perf_color = '#00FF88' if perf_pct >= 0 else '#FF4444'
-            perf_symbol = '+' if perf_pct >= 0 else ''
+            if np.isfinite(perf_pct):
+                perf_color = '#00FF88' if perf_pct >= 0 else '#FF4444'
+                perf_symbol = '+' if perf_pct >= 0 else ''
 
-            period_label_map = {
-                'summary-1d': '1 Day', 'summary-5d': '5 Days', 'summary-1m': '1 Month',
-                'summary-6m': '6 Months', 'summary-1y': '1 Year', 'summary-5y': '5 Years',
-                'summary-max': 'Max'
-            }
-            period_label = period_label_map.get(button_id, 'Selected Period')
-
-            performance_text_element = html.H5(
-                f"Performance ({period_label}): {perf_symbol}{perf_pct:.2f}%",
-                style={
-                    'color': perf_color,
-                    'fontWeight': 'bold',
-                    'textAlign': 'center',
-                    'margin': '10px 0'
+                period_label_map = {
+                    'summary-1d': '1 Day', 'summary-5d': '5 Days', 'summary-1m': '1 Month',
+                    'summary-6m': '6 Months', 'summary-1y': '1 Year', 'summary-5y': '5 Years',
+                    'summary-max': 'Max'
                 }
-            )
+                period_label = period_label_map.get(button_id, 'Selected Period')
+
+                performance_text_element = html.H5(
+                    f"Performance ({period_label}): {perf_symbol}{perf_pct:.2f}%",
+                    style={
+                        'color': perf_color,
+                        'fontWeight': 'bold',
+                        'textAlign': 'center',
+                        'margin': '10px 0'
+                    }
+                )
 
         if new_data.empty:
             from charts import create_summary_price_chart
@@ -1600,10 +1606,14 @@ def load_specific_chart(chart_id, stored_data):
             data = pd.DataFrame.from_records(data_records)
             if data_index:
                 data.index = pd.to_datetime(data_index)
+            for col in data.columns:
+                data[col] = pd.to_numeric(data[col], errors='coerce')
 
             indicators = pd.DataFrame.from_records(indicators_records)
             if indicators_index:
                 indicators.index = pd.to_datetime(indicators_index)
+            for col in indicators.columns:
+                indicators[col] = pd.to_numeric(indicators[col], errors='coerce')
 
         except Exception as e:
             return html.Div(f"Error reconstructing data: {str(e)}", style={'color': 'red'})
