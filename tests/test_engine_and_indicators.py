@@ -159,5 +159,48 @@ class TestUKStockUtils(unittest.TestCase):
         self.assertIn("1,234,567", vol_card["value"][0])
 
 
+class TestIchimokuWarningAndEquivalence(unittest.TestCase):
+    def test_ichimoku_rangeindex_workaround_matches_datetimeindex_and_no_d_warning(self):
+        import warnings
+        import pandas_ta as ta
+        import data_processors
+
+        idx = pd.date_range("2024-01-01", periods=100, freq="B")
+        rng = np.random.default_rng(42)
+        close = 100.0 + np.cumsum(rng.normal(0.05, 1.0, size=100))
+        df = pd.DataFrame(
+            {
+                "Open": close - 0.2,
+                "High": close + 1.0,
+                "Low": close - 1.0,
+                "Close": close,
+                "Volume": rng.integers(100_000, 500_000, size=100).astype(float),
+            },
+            index=idx,
+        )
+
+        # Reference computed directly on DatetimeIndex (expected to trigger pandas 'd' deprecation)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ref_ich = ta.ichimoku(df["High"], df["Low"], df["Close"])[0]
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            ind = data_processors.calculate_all_indicators(df.copy())
+
+        d_deprecations = [
+            w for w in caught
+            if "'d' is deprecated" in str(w.message)
+        ]
+        self.assertEqual(d_deprecations, [], f"Unexpected 'd' deprecation warning(s): {d_deprecations}")
+
+        # Bit-for-bit numerical equivalence for all Ichimoku columns
+        pd.testing.assert_series_equal(ind["ICHIMOKU_CONV"], ref_ich["ITS_9"], check_names=False)
+        pd.testing.assert_series_equal(ind["ICHIMOKU_BASE"], ref_ich["IKS_26"], check_names=False)
+        pd.testing.assert_series_equal(ind["ICHIMOKU_SPANA"], ref_ich["ISA_9"], check_names=False)
+        pd.testing.assert_series_equal(ind["ICHIMOKU_SPANB"], ref_ich["ISB_26"], check_names=False)
+        pd.testing.assert_series_equal(ind["ICHIMOKU_CHIKOU"], df["Close"].shift(-26), check_names=False)
+
+
 if __name__ == "__main__":
     unittest.main()

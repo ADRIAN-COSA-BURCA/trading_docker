@@ -214,10 +214,17 @@ def calculate_all_indicators(data):
             indicators['EMA_long'] = np.nan
 
         # Ichimoku with error handling
+        # Pass RangeIndex copies to avoid pandas_ta's deprecated Timedelta(..., unit="d")
+        # branch on DatetimeIndex; values are identical and index is restored immediately.
         try:
-            ichimoku = ta.ichimoku(data['High'], data['Low'], data['Close'])
+            ichimoku = ta.ichimoku(
+                data['High'].reset_index(drop=True),
+                data['Low'].reset_index(drop=True),
+                data['Close'].reset_index(drop=True),
+            )
             if ichimoku is not None and len(ichimoku) > 0 and not ichimoku[0].empty:
-                ich_df = ichimoku[0]
+                ich_df = ichimoku[0].copy()
+                ich_df.index = data.index
                 conv_col = _find_col(ich_df, 'ITS_')
                 base_col = _find_col(ich_df, 'IKS_')
                 spana_col = _find_col(ich_df, 'ISA_')

@@ -133,3 +133,11 @@ History above is preserved intact; the following statements supersede earlier en
 ## Fix Item 7 — Focused Unit Tests for Processing, Callbacks, Fetchers & DB
 - **Defect:** Coverage in Run 2 (`results/after/coverage_run2.txt`) was `43%` total, with weak coverage in `data_fetchers.py` (`19%`), `analysis_controller.py` (`31%`), `db.py` (`36%`), and `analysis_callbacks.py` (`41%`).
 - **Fix:** Added `tests/test_coverage_gaps.py` with assertion-backed, offline/mocked tests covering `perform_analysis` / `multi_timeframe_analysis`, `build_technical_facts` / `filter_stock_headlines`, `normalize_dividend_yield_pct` edge cases, `_with_rate_limit_backoff`, `fetch_data` TTL cache hit/expiry, and `db.py` round-trip persistence on a temporary SQLite DB. No files were excluded from coverage.
+
+## Fix Item 8 — Eliminate `data_processors.py` Ichimoku `'d'` Deprecation Warning & Coverage Run 3
+- **Defect:** `pytest` emitted 7 `Pandas4Warning: 'd' is deprecated` warnings at `data_processors.py:218` inside `ta.ichimoku(...)`.
+- **Cause:** `pandas-ta==0.4.71b0` calls `pd.Timedelta(df_freq, unit="d")` when given a `DatetimeIndex` series.
+- **Fix:** Passed `.reset_index(drop=True)` copies of `High`/`Low`/`Close` to `ta.ichimoku(...)` and restored `ich_df.index = data.index` (no global warning suppression).
+- **Test:** `tests/test_engine_and_indicators.py::TestIchimokuWarningAndEquivalence` confirms exact numerical equivalence across all 5 Ichimoku columns and zero `'d' is deprecated` warnings.
+- **Third-party warnings left untouched (upstream):** `dash/testing/plugin.py:104` (`PytestRemovedIn10Warning`), `pandas_ta/__init__.py:37` (`Pandas4Warning: mode.copy_on_write`), and `dash/development/base_component.py:159` (`dash_table.DataTable` deprecation).
+- **Coverage snapshot:** Full `pytest --cov=. --cov-report=term-missing` saved verbatim to `results/after/coverage_run3.txt` (`results/after/coverage_run2.txt` preserved untouched).
