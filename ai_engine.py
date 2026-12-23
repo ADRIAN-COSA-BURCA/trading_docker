@@ -253,31 +253,53 @@ def _build_prompt(symbol: str, facts: Dict[str, Any]) -> str:
 def generate_structured_insights(symbol: str, facts: Dict[str, Any]) -> Dict[str, Any]:
     """
     Request structured JSON claims from OpenAI so numeric claims can be audited
-    programmatically. Falls back cleanly to plain-text bullets if the model
-    returns non-JSON output or errors.
+    programmatically. Uses a fixed claim taxonomy and returns prompt/raw metadata
+    so audit runs can be saved and re-scored without calling the API again.
     """
     import json as _json
 
+    temperature = 0.2
+    enriched = _enrich_facts(facts or {})
+
     if not symbol:
-        return {"claims": [], "bullets": ["No stock symbol provided."]}
+        return {
+            "claims": [],
+            "bullets": ["No stock symbol provided."],
+            "prompt": "",
+            "raw_response": "",
+            "model": MODEL_NAME,
+            "temperature": temperature,
+            "enriched_facts": enriched,
+        }
 
     client = _get_client()
     if client is None:
-        return {"claims": [], "bullets": ["AI insights unavailable: missing API key configuration."]}
+        return {
+            "claims": [],
+            "bullets": ["AI insights unavailable: missing API key configuration."],
+            "prompt": "",
+            "raw_response": "",
+            "model": MODEL_NAME,
+            "temperature": temperature,
+            "enriched_facts": enriched,
+        }
 
     base_prompt = _build_prompt(symbol, facts or {})
     json_prompt = (
         base_prompt
         + "\n\nReturn ONLY a JSON object of the form:\n"
-        '{"claims": [{"type": "price_range|alignment|indicator_value|news", '
-        '"numbers": [numeric_values_used], "text": "single concise factual sentence"}]}'
+        '{"claims": [{"type": "price_range|analyst_target|analyst_count|upside|'
+        'sma200|rsi|dividend_yield|volatility_change|volume_change|alignment|'
+        'earnings_date|news|other", '
+        '"numbers": [numeric_values_used], "text": "single concise factual sentence"}]}\n'
+        "Use ONLY those exact claim type values. Put at most one main concept per claim where possible."
     )
     try:
         response = client.chat.completions.create(
             model=MODEL_NAME,
             messages=[{"role": "user", "content": json_prompt}],
-            temperature=0.2,
-            max_tokens=600,
+            temperature=temperature,
+            max_tokens=700,
             response_format={"type": "json_object"},
         )
         raw = getattr(response.choices[0].message, "content", None) or ""
@@ -285,10 +307,26 @@ def generate_structured_insights(symbol: str, facts: Dict[str, Any]) -> Dict[str
         claims = parsed.get("claims", []) if isinstance(parsed, dict) else []
         texts = [c.get("text", "").strip() for c in claims if isinstance(c, dict) and c.get("text")]
         texts = _sanitize_bullets(texts)
-        return {"claims": claims, "bullets": _truncate(texts, 8) or ["No insights could be generated from the available data."]}
+        return {
+            "claims": claims,
+            "bullets": _truncate(texts, 8) or ["No insights could be generated from the available data."],
+            "prompt": json_prompt,
+            "raw_response": raw,
+            "model": MODEL_NAME,
+            "temperature": temperature,
+            "enriched_facts": enriched,
+        }
     except Exception as e:
         logger.warning("Structured JSON AI call failed for %s (%s); falling back to text mode.", symbol, e)
-        return {"claims": [], "bullets": generate_stock_insights(symbol, facts)}
+        return {
+            "claims": [],
+            "bullets": generate_stock_insights(symbol, facts),
+            "prompt": json_prompt,
+            "raw_response": "",
+            "model": MODEL_NAME,
+            "temperature": temperature,
+            "enriched_facts": enriched,
+        }
 
 
 def generate_stock_insights(symbol: str, facts: Dict[str, Any]) -> List[str]:
