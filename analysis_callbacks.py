@@ -10,6 +10,7 @@ import os
 import threading
 import time
 from datetime import datetime, timezone
+import re
 import json
 from ai_engine import DIVIDEND_YIELD_MIN_PCT, INSIDER_MIN_SHARES
 
@@ -426,6 +427,43 @@ def register_analysis_callbacks(app):
         return build_technical_facts(stored_data, symbol, include_live_lookups=True)
 
 
+_CORP_STOPWORDS = {
+    "inc", "incorporated", "corp", "corporation", "company", "co",
+    "ltd", "limited", "plc", "holdings", "holding", "group", "the",
+    "and", "sa", "nv", "ag", "se", "llc", "lp", "international", "global",
+}
+
+
+def filter_stock_headlines(all_headlines, symbol, company_name=None, max_items=3):
+    """Return only headlines that explicitly mention the ticker symbol or company name."""
+    if not all_headlines or not symbol:
+        return []
+    sym_upper = symbol.upper().strip()
+    sym_base = sym_upper.split(".")[0]
+    sym_pat = re.compile(rf"(?<![A-Za-z0-9]){re.escape(sym_base)}(?![A-Za-z0-9])")
+
+    name_tokens = []
+    if company_name:
+        cleaned = re.sub(r"[^\w\s]", " ", str(company_name))
+        for tok in cleaned.split():
+            if len(tok) >= 4 and tok.lower() not in _CORP_STOPWORDS:
+                name_tokens.append(tok.lower())
+    name_pats = [re.compile(rf"\b{re.escape(tok)}\b", re.IGNORECASE) for tok in dict.fromkeys(name_tokens)]
+
+    matched = []
+    for h in all_headlines:
+        title = (h.get("title") or "").strip() if isinstance(h, dict) else str(h).strip()
+        if not title:
+            continue
+        is_ticker_match = bool(sym_pat.search(title.upper())) if len(sym_base) >= 2 else False
+        is_name_match = any(p.search(title) for p in name_pats)
+        if is_ticker_match or is_name_match:
+            matched.append(title)
+            if len(matched) >= max_items:
+                break
+    return matched
+
+
 def build_technical_facts(stored_data, symbol, include_live_lookups=True):
     """Build verified technical and contextual facts dict used by ai_engine."""
     facts = {}
@@ -498,7 +536,7 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
                 if avg_vol_20 > 0:
                     vol_change_pct = round((latest_vol - avg_vol_20) / avg_vol_20 * 100, 1)
                     if abs(vol_change_pct) >= 50:
-                        facts['volume_change_pct'] = vol_change_pct
+                        facts['daily_trading_volume_change_pct'] = vol_change_pct
 
             if len(close) >= 40:
                 rets = close.pct_change().dropna()
@@ -507,7 +545,7 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
                 if prior_vol and prior_vol > 0:
                     vol_shift_pct = round((recent_vol - prior_vol) / prior_vol * 100, 1)
                     if abs(vol_shift_pct) >= 40:
-                        facts['volatility_change_pct'] = vol_shift_pct
+                        facts['short_term_price_volatility_change_pct'] = vol_shift_pct
 
         # --- FIX 2: cap/contextualize extreme 52-week-low percentages ---
         if week52high and current_price:
@@ -639,13 +677,15 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
             if recs is not None and not recs.empty:
                 latest = recs.iloc[0]
                 prior = recs.iloc[1] if len(recs) > 1 else None
-                facts['analyst_consensus_latest'] = {
+                cons = {
                     'strongBuy': int(latest.get('strongBuy', 0)),
                     'buy': int(latest.get('buy', 0)),
                     'hold': int(latest.get('hold', 0)),
                     'sell': int(latest.get('sell', 0)),
                     'strongSell': int(latest.get('strongSell', 0)),
                 }
+                facts['analyst_consensus_latest'] = cons
+                facts['analyst_count'] = sum(cons.values())
                 if prior is not None:
                     buy_now = latest.get('strongBuy', 0) + latest.get('buy', 0)
                     buy_prior = prior.get('strongBuy', 0) + prior.get('buy', 0)
@@ -682,16 +722,10 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
         try:
             from news_feed import fetch_headlines
             all_headlines = fetch_headlines(max_headlines=20)
-            if all_headlines:
-                sym_upper = symbol.upper()
-                sym_base = sym_upper.split('.')[0]
-                matched = [
-                    h for h in all_headlines
-                    if sym_upper in (h.get('title') or '').upper()
-                    or (len(sym_base) >= 3 and sym_base in (h.get('title') or '').upper())
-                ]
-                selected = matched[:3] if matched else all_headlines[:3]
-                facts['recent_headlines'] = [h.get('title') for h in selected if h.get('title')]
+            company_name = info.get('shortName') or info.get('longName')
+            matched_titles = filter_stock_headlines(all_headlines, symbol, company_name=company_name, max_items=3)
+            if matched_titles:
+                facts['recent_headlines'] = matched_titles
         except Exception as e:
             logger.debug("Headline lookup failed for %s: %s", symbol, e)
 

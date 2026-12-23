@@ -123,5 +123,61 @@ class TestUKCurrencyUnits(unittest.TestCase):
         self.assertEqual(gbx_enriched["ma_200"], "638.54p")
 
 
+class TestFieldLabelsAndNewsFiltering(unittest.TestCase):
+    def test_volume_and_volatility_have_distinct_unambiguous_labels(self):
+        import numpy as np
+        idx = pd.date_range("2024-01-01", periods=60, freq="D")
+        closes = [100.0 + (i % 2) * (0.2 if i < 50 else 3.0) for i in range(60)]
+        volumes = [1000] * 59 + [2500]
+        df = pd.DataFrame({"Close": closes, "Volume": volumes}, index=idx)
+        facts = analysis_callbacks.build_technical_facts(
+            {
+                "data_df": df.to_dict("records"),
+                "data_df_index": idx.strftime("%Y-%m-%d %H:%M:%S").tolist(),
+                "company_info_dict": {"currency": "USD"},
+                "current_price": closes[-1],
+            },
+            "TEST",
+            include_live_lookups=False,
+        )
+        self.assertIn("daily_trading_volume_change_pct", facts)
+        self.assertIn("short_term_price_volatility_change_pct", facts)
+        self.assertNotIn("volume_change_pct", facts)
+        self.assertNotIn("volatility_change_pct", facts)
+        self.assertNotEqual(
+            facts["daily_trading_volume_change_pct"],
+            facts["short_term_price_volatility_change_pct"],
+        )
+
+    def test_news_filter_keeps_stock_matches_and_omits_unrelated_headlines(self):
+        headlines = [
+            {"title": "Wealthy Asian buyers spend millions on homes in the Swiss Alps"},
+            {"title": "JPMorgan Chase reports higher net interest income"},
+            {"title": "Crypto market swings ahead of macro data"},
+        ]
+        matched = analysis_callbacks.filter_stock_headlines(headlines, "JPM", company_name="JPMorgan Chase & Co.")
+        self.assertEqual(matched, ["JPMorgan Chase reports higher net interest income"])
+
+        none_matched = analysis_callbacks.filter_stock_headlines(headlines, "JNJ", company_name="Johnson & Johnson")
+        self.assertEqual(none_matched, [])
+
+        fake_ticker = MagicMock()
+        fake_ticker.calendar = {}
+        fake_ticker.earnings_dates = None
+        fake_ticker.get_analyst_price_targets.return_value = {}
+        fake_ticker.get_recommendations.return_value = None
+        fake_ticker.insider_transactions = None
+        with (
+            patch("yfinance.Ticker", return_value=fake_ticker),
+            patch("news_feed.fetch_headlines", return_value=headlines),
+        ):
+            facts = analysis_callbacks.build_technical_facts(
+                {"company_info_dict": {"currency": "USD", "shortName": "Johnson & Johnson"}, "current_price": 160.0},
+                "JNJ",
+                include_live_lookups=True,
+            )
+        self.assertNotIn("recent_headlines", facts)
+
+
 if __name__ == "__main__":
     unittest.main()
