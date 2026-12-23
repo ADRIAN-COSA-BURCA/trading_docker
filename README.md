@@ -1018,6 +1018,11 @@ requests==2.34.2
 
 
 
+## Dividend Yield Unit Handling & AI Materiality Threshold
+- `data_fetchers.normalize_dividend_yield_pct(info)` normalises `yfinance` `dividendYield` into percentage points (e.g. `0.33` for `0.33%`, `0.89` for `0.89%`, `4.74` for `4.74%`), cross-checking against `trailingAnnualDividendYield` (decimal fraction) or `dividendRate / price` so sub-1% US yields are never inflated 100×.
+- The Consumer Defensive valuation adjustment in `data_fetchers.py` converts that percentage back to a decimal (`div_yield_pct / 100.0`) before applying its PE multiplier.
+- For AI commentary only, `ai_engine.DIVIDEND_YIELD_MIN_PCT = 3.5` omits yields below `3.5%` so bullets focus on material dividend payers (e.g. `BP.L` at `4.74%` is included, while `AAPL` at `0.33%` and `MSFT` at `0.89%` are omitted). No UI tab currently renders a standalone dividend-yield card.
+
 ## Summary
 The project has followed a structured and iterative development process from initial concept to a fully functioning platform.
 Beginning with careful planning, environment preparation, and modular architecture, the system has gradually evolved through successive implementation phases, incorporating backend development,

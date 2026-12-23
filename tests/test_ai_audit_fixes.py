@@ -54,6 +54,26 @@ class TestDividendYieldNormalization(unittest.TestCase):
         }
         self.assertAlmostEqual(normalize_dividend_yield_pct(info), 0.33, places=2)
 
+    def test_ui_and_valuation_dividend_yield_units_not_100x(self):
+        # Verify percentage-point values for AAPL/MSFT/BP.L and decimal conversion in valuation path
+        for raw, ref, expected_pct in (
+            (0.33, 0.0033, 0.33),
+            (0.89, 0.0089, 0.89),
+            (4.74, 0.0474, 4.74),
+        ):
+            pct = normalize_dividend_yield_pct(
+                {"dividendYield": raw, "trailingAnnualDividendYield": ref}
+            )
+            self.assertAlmostEqual(pct, expected_pct, places=2)
+            self.assertLess(pct, 10.0)  # never 100x inflated
+            dec = pct / 100.0
+            self.assertAlmostEqual(dec, ref, places=4)
+
+        # Ensure data_fetchers.py Consumer Defensive PE premium uses normalized pct / 100.0
+        src = open("data_fetchers.py", encoding="utf-8").read()
+        self.assertIn("div_yield_pct = normalize_dividend_yield_pct(info) or 0.0", src)
+        self.assertIn("dividend_yield = div_yield_pct / 100.0", src)
+
 
 class TestUKCurrencyUnits(unittest.TestCase):
     def test_hsbal_pence_converted_to_gbp_including_ma200_and_target(self):

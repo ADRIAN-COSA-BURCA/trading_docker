@@ -603,6 +603,9 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
             if raw_currency in unit_map:
                 facts['price_unit'] = unit_map[raw_currency]
 
+        # Normalized to percentage points (e.g. 0.33 for 0.33%, 4.74 for 4.74%).
+        # Omit from AI facts when below DIVIDEND_YIELD_MIN_PCT (3.5%) so the model
+        # only highlights material dividend yields; valuation/DB paths keep the full value.
         div_yield_pct = normalize_dividend_yield_pct(info)
         if div_yield_pct is not None and div_yield_pct >= DIVIDEND_YIELD_MIN_PCT:
             facts['dividend_yield'] = round(div_yield_pct, 2)

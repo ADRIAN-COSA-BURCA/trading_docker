@@ -101,3 +101,10 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 - **Fix:** Dropped `NaN` close rows in `data_fetchers.calculate_price_change`; added finite-positive checks and fallbacks (`info['currentPrice']`/`regularMarketPrice`/`previousClose`, then last valid `df['Close']`) in `build_technical_facts`; always emit finite positive `week_52_high_price`/`week_52_low_price` in GBP once (no double conversion).
 - **Test:** `tests/test_ai_audit_fixes.py::TestUKCurrencyUnits::test_hsbal_trailing_nan_and_no_double_conversion_percentages_unchanged`.
 - **Note:** Per ground rules, `--live` was NOT re-run; UK 52-week and upside claims remain NOT covered by Run 2.
+
+## Fix Item 3 — Dividend Yield Materiality Threshold Documentation & Valuation Unit Check
+- **Defect:** The `3.5%` AI materiality threshold (`DIVIDEND_YIELD_MIN_PCT`) was undocumented outside `CHANGELOG.md`.
+- **Cause:** Inline comment in `ai_engine.py` was brief and omitted from `README.md` / `analysis_callbacks.py`.
+- **Fix:** Documented `DIVIDEND_YIELD_MIN_PCT = 3.5` (and why `<3.5%` yields are omitted from AI input only) in `ai_engine.py` (comment only; prompt untouched), `analysis_callbacks.py`, and `README.md`. Verified `data_fetchers.py` Consumer Defensive PE adjustment converts normalized percentage points back to decimal (`div_yield_pct / 100.0`). Threshold left unchanged.
+- **Test:** `tests/test_ai_audit_fixes.py::TestDividendYieldNormalization::test_ui_and_valuation_dividend_yield_units_not_100x` (`AAPL 0.33%`, `MSFT 0.89%`, `BP.L 4.74%`).
+- **Note:** No UI tab currently renders a standalone dividend-yield card; the valuation path in `data_fetchers.py` and DB persistence keep the un-filtered normalized value.

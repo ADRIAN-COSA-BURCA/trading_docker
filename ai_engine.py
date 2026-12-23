@@ -84,7 +84,12 @@ _DIRECTIVE_PATTERN = re.compile(
 )
 
 
-DIVIDEND_YIELD_MIN_PCT = 3.5   # below this, dividend isn't worth a bullet
+# Materiality threshold (in percentage points): dividends below 3.5% are omitted
+# from AI commentary facts to avoid spending bullets on immaterial yields (e.g.
+# US mega-caps paying <1%). The underlying normalized percentage value is still
+# computed accurately in data_fetchers.normalize_dividend_yield_pct() and used
+# unchanged in valuation/database paths.
+DIVIDEND_YIELD_MIN_PCT = 3.5
 INSIDER_MIN_SHARES = 5000      # below this, insider tx is noise vs. float size
 
 SECTOR_LENS = {
