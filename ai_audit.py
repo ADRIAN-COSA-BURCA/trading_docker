@@ -67,6 +67,58 @@ _WINDOW_TOKEN_RE = re.compile(
 )
 _NUMBER_RE = re.compile(r"[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
 _DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+_MONTH_NAMES = {
+    "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
+    "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6, "july": 7, "jul": 7,
+    "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9,
+    "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12,
+}
+_MONTH_PAT = r"(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?"
+_EN_MONTH_FIRST_RE = re.compile(rf"\b({_MONTH_PAT})\s+(\d{{1,2}}),?\s+(\d{{4}})\b", re.IGNORECASE)
+_EN_DAY_FIRST_RE = re.compile(rf"\b(\d{{1,2}})\s+({_MONTH_PAT}),?\s+(\d{{4}})\b", re.IGNORECASE)
+_SLASH_DATE_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
+
+
+def _parse_dates_from_text(text: str) -> List[str]:
+    """Parse dates from text into normalized ISO YYYY-MM-DD strings.
+
+    Supported formats:
+    - ISO: YYYY-MM-DD (e.g. 2027-01-28)
+    - English month-first: "January 28, 2027", "Jan 28, 2027", "January 28 2027"
+    - English day-first: "28 January 2027", "28 Jan 2027"
+    - Numeric slash: DD/MM/YYYY (day-first UK convention, e.g. 28/01/2027)
+    """
+    found: List[str] = []
+    if not text:
+        return found
+
+    def _add(y: int, m: int, d: int) -> None:
+        try:
+            iso = datetime(y, m, d).strftime("%Y-%m-%d")
+        except ValueError:
+            return
+        if iso not in found:
+            found.append(iso)
+
+    for m in _DATE_RE.findall(text):
+        parts = m.split("-")
+        _add(int(parts[0]), int(parts[1]), int(parts[2]))
+
+    for mon_s, day_s, yr_s in _EN_MONTH_FIRST_RE.findall(text):
+        mon = _MONTH_NAMES.get(mon_s.rstrip(".").lower())
+        if mon:
+            _add(int(yr_s), mon, int(day_s))
+
+    for day_s, mon_s, yr_s in _EN_DAY_FIRST_RE.findall(text):
+        mon = _MONTH_NAMES.get(mon_s.rstrip(".").lower())
+        if mon:
+            _add(int(yr_s), mon, int(day_s))
+
+    # Day-first UK convention (DD/MM/YYYY)
+    for day_s, mon_s, yr_s in _SLASH_DATE_RE.findall(text):
+        _add(int(yr_s), int(mon_s), int(day_s))
+
+    return found
 
 _NEGATED_AGREE_RE = re.compile(
     r"\b(do not agree|don't agree|does not agree|doesn't agree|not agree|not in agreement|"
@@ -596,18 +648,18 @@ def audit_claim_detailed(
                 return ctype, "inconsistent", supplied, f"claimed value {n} not in supplied {supplied}"
         return ctype, "consistent", supplied, "matches supplied 52-week figures"
 
-    # 9. Next earnings date
+    # 9. Next earnings date (supports ISO, English prose, and UK day-first DD/MM/YYYY)
     if ctype == "earnings_date":
         expected_date = str(facts.get("next_earnings_date") or "").strip()
         if not expected_date:
             return ctype, "unverifiable", "next_earnings_date=missing", "no next_earnings_date in facts"
         supplied = f"next_earnings_date={expected_date}"
-        found_dates = _DATE_RE.findall(text)
+        found_dates = _parse_dates_from_text(text)
         if not found_dates:
-            return ctype, "unverifiable", supplied, "no ISO date found in claim"
+            return ctype, "unverifiable", supplied, "no parseable date found in claim"
         if expected_date in found_dates:
-            return ctype, "consistent", supplied, "matches supplied next_earnings_date"
-        return ctype, "inconsistent", supplied, f"claimed date {found_dates} != supplied {expected_date}"
+            return ctype, "consistent", supplied, f"parsed date {expected_date} matches supplied next_earnings_date"
+        return ctype, "inconsistent", supplied, f"parsed date(s) {found_dates} != supplied {expected_date}"
 
     # 10. News claims — verify cited topics appear in supplied stock-specific headlines
     if ctype == "news":
@@ -839,8 +891,10 @@ def _write_reports(
                 f"Claim: {item['text']} | Supplied: {item['supplied_value']} | Reason: {item['reason']}"
             )
 
+    if mode == "rescore" or str(data_source).startswith("rescored from"):
+        lines.insert(1, "RESCORED from saved raw outputs of Run 2; no new model calls")
+    lines.append("")
     if mode == "offline-demo":
-        lines.append("")
         lines.append(
             "WARNING: SYNTHETIC PIPELINE CHECK ONLY — NOT REAL MARKET DATA. "
             "No live yFinance or OpenAI calls were made. Run `python ai_audit.py --live` on host for real results."

@@ -150,6 +150,28 @@ class TestAIAuditAndAlignment(unittest.TestCase):
             ai_audit.audit_claim({"type": "earnings_date", "numbers": [], "text": "Next earnings date is 2027-03-10."}, facts),
             "inconsistent",
         )
+        # Supported prose & UK day-first date formats
+        ed_facts = {"next_earnings_date": "2027-01-28"}
+        for claim_text in (
+            "Next earnings date is 2027-01-28.",
+            "Next earnings date is January 28, 2027.",
+            "Next earnings date is 28 January 2027.",
+            "Next earnings date is Jan 28, 2027.",
+            "Next earnings date is 28/01/2027.",
+        ):
+            self.assertEqual(
+                ai_audit.audit_claim({"type": "earnings_date", "numbers": [], "text": claim_text}, ed_facts),
+                "consistent",
+                f"Failed to match format: {claim_text}",
+            )
+        self.assertEqual(
+            ai_audit.audit_claim({"type": "earnings_date", "numbers": [], "text": "Next earnings date is February 15, 2027."}, ed_facts),
+            "inconsistent",
+        )
+        self.assertEqual(
+            ai_audit.audit_claim({"type": "earnings_date", "numbers": [], "text": "Next earnings date is upcoming soon."}, ed_facts),
+            "unverifiable",
+        )
         self.assertEqual(
             ai_audit.audit_claim({"type": "news", "numbers": [], "text": "Recent headlines report JPMorgan quarterly profit."}, facts),
             "consistent",
@@ -158,6 +180,20 @@ class TestAIAuditAndAlignment(unittest.TestCase):
             ai_audit.audit_claim({"type": "news", "numbers": [], "text": "Recent headlines mention Swiss Alps homes."}, {"recent_headlines": []}),
             "inconsistent",
         )
+
+    def test_run2_saved_earnings_date_claims_now_consistent(self):
+        raw_dir = Path("results/after/ai_audit/raw")
+        self.assertTrue(raw_dir.exists())
+        checked = 0
+        for fp in sorted(raw_dir.glob("*.json")):
+            rec = json.loads(fp.read_text(encoding="utf-8"))
+            facts = rec.get("facts") or {}
+            for claim in rec.get("claims") or []:
+                if ai_audit.normalize_claim_type(claim) == "earnings_date":
+                    checked += 1
+                    _, label, _, reason = ai_audit.audit_claim_detailed(claim, facts)
+                    self.assertEqual(label, "consistent", f"{fp.name}: {claim.get('text')} -> {label} ({reason})")
+        self.assertEqual(checked, 24)
 
     def test_alignment_bidirectional_contradictions_and_negation(self):
         aligned_facts = {"mtfa_alignment": "aligned"}
