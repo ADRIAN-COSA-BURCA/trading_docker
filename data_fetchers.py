@@ -251,17 +251,16 @@ def calculate_price_change(data):
     """
     now = datetime.now()
 
-    # Ensure there are at least two data points to get the previous close
-    if len(data) < 2:
-        # Not enough data to calculate change, return defaults
-        latest_price = data['Close'].iloc[-1] if not data.empty else 0
+    # Drop trailing NaN close bars (common on London .L intraday/unsettled feeds)
+    close = data['Close'].dropna() if 'Close' in data.columns else pd.Series(dtype=float)
+
+    # Ensure there are at least two valid data points to get the previous close
+    if len(close) < 2:
+        latest_price = float(close.iloc[-1]) if not close.empty else 0.0
         return round(latest_price, 2), 0.0, False
 
-    # The latest price is the last 'Close' value in the fetched data
-    current_price = data['Close'].iloc[-1]
-
-    # The previous day's close is the second-to-last 'Close' value
-    previous_close = data['Close'].iloc[-2]
+    current_price = float(close.iloc[-1])
+    previous_close = float(close.iloc[-2])
 
     # Calculate the percentage change from the previous day's close
     if previous_close == 0:
@@ -269,9 +268,8 @@ def calculate_price_change(data):
     else:
         change_percent = ((current_price - previous_close) / previous_close) * 100
 
-    # Determine if the market is open by checking if the last data point is from today
-    # This remains useful for other potential logic, but does not alter the calculation.
-    is_market_open = data.index[-1].date() == now.date()
+    # Determine if the market is open by checking if the last valid data point is from today
+    is_market_open = close.index[-1].date() == now.date()
 
     return round(current_price, 2), round(change_percent, 2), is_market_open
 

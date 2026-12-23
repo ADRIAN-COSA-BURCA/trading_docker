@@ -10,6 +10,7 @@ import os
 import threading
 import time
 from datetime import datetime, timezone
+import math
 import re
 import json
 from ai_engine import DIVIDEND_YIELD_MIN_PCT, INSIDER_MIN_SHARES
@@ -494,9 +495,25 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
             return convert_uk_price(fval)
         return fval
 
+    def _is_pos_finite(val):
+        if val is None or isinstance(val, bool):
+            return False
+        try:
+            fv = float(val)
+            return math.isfinite(fv) and fv > 0
+        except (TypeError, ValueError):
+            return False
+
     try:
         info = raw_info
         current_price = _uk_info_to_gbp(stored_data.get('current_price'))
+        if not _is_pos_finite(current_price):
+            fallback_info_px = (
+                info.get('currentPrice')
+                or info.get('regularMarketPrice')
+                or info.get('previousClose')
+            )
+            current_price = _uk_info_to_gbp(fallback_info_px)
         week52high = _uk_info_to_gbp(info.get('fiftyTwoWeekHigh'))
         week52low = _uk_info_to_gbp(info.get('fiftyTwoWeekLow'))
 
@@ -506,6 +523,9 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
             df.index = idx
             close = df['Close'].dropna()
             volume = df['Volume'].dropna() if 'Volume' in df else None
+
+            if not _is_pos_finite(current_price) and not close.empty:
+                current_price = _uk_series_to_gbp(float(close.iloc[-1]), None)
 
             if len(close) >= 200:
                 ma200_raw = float(close.rolling(200).mean().iloc[-1])
@@ -548,21 +568,23 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
                         facts['short_term_price_volatility_change_pct'] = vol_shift_pct
 
         # --- FIX 2: cap/contextualize extreme 52-week-low percentages ---
-        if week52high and current_price:
-            facts['pct_from_52w_high'] = round((current_price - week52high) / week52high * 100, 2)
+        if _is_pos_finite(week52high):
             facts['week_52_high_price'] = round(float(week52high), 2)
+            if _is_pos_finite(current_price):
+                facts['pct_from_52w_high'] = round((float(current_price) - float(week52high)) / float(week52high) * 100, 2)
 
-        if week52low and current_price:
-            pct_from_low = round((current_price - week52low) / week52low * 100, 2)
+        if _is_pos_finite(week52low):
             facts['week_52_low_price'] = round(float(week52low), 2)
-            if pct_from_low > 150:
-                # Extremely depressed low (e.g. post-crash rebound) — report as
-                # a qualitative "strong rebound" flag with actual prices instead
-                # of a raw, misleading percentage.
-                facts['rebound_from_depressed_low'] = True
-                facts['pct_from_52w_low'] = pct_from_low  # kept for internal reference only
-            else:
-                facts['pct_from_52w_low'] = pct_from_low
+            if _is_pos_finite(current_price):
+                pct_from_low = round((float(current_price) - float(week52low)) / float(week52low) * 100, 2)
+                if pct_from_low > 150:
+                    # Extremely depressed low (e.g. post-crash rebound) — report as
+                    # a qualitative "strong rebound" flag with actual prices instead
+                    # of a raw, misleading percentage.
+                    facts['rebound_from_depressed_low'] = True
+                    facts['pct_from_52w_low'] = pct_from_low  # kept for internal reference only
+                else:
+                    facts['pct_from_52w_low'] = pct_from_low
 
         facts['sector'] = info.get('sector')
         facts['industry'] = info.get('industry')
@@ -665,9 +687,9 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
             if targets and targets.get('mean'):
                 target_mean_val = _uk_series_to_gbp(float(targets['mean']), current_price)
                 facts['analyst_target_mean'] = round(float(target_mean_val), 2)
-                if current_price:
+                if _is_pos_finite(current_price):
                     facts['analyst_target_upside_pct'] = round(
-                        (target_mean_val - current_price) / current_price * 100, 1
+                        (float(target_mean_val) - float(current_price)) / float(current_price) * 100, 1
                     )
         except Exception:
             pass

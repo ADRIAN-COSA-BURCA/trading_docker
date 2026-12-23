@@ -94,3 +94,10 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 - **Fix:** Added `_parse_dates_from_text()` in `ai_audit.py` supporting ISO `YYYY-MM-DD`, `"January 28, 2027"`, `"28 January 2027"`, `"Jan 28, 2027"`, and UK day-first `"DD/MM/YYYY"` (`"28/01/2027"`). Updated `rescore_from_raw` summary header to state `"RESCORED from saved raw outputs of Run 2; no new model calls"`.
 - **Test:** `tests/test_ai_audit.py` (all 5 formats, mismatching date -> `inconsistent`, no date -> `unverifiable`, and all 24 saved Run 2 `earnings_date` claims verified against `results/after/ai_audit/raw/`).
 - **Before / After:** Run 2 `earnings_date` `6 consistent / 18 unverifiable` -> `24 consistent / 0 unverifiable` on saved Run 2 outputs.
+
+## Fix Item 2 — UK Stocks Missing 52-Week Range & Analyst Upside % (Bug)
+- **Defect:** In Run 2, `HSBA.L` and `BP.L` raw JSON omitted `week_52_high_price`, `week_52_low_price`, `pct_from_52w_high`, `pct_from_52w_low`, and `analyst_target_upside_pct` (bug, NOT intended), while `ma_200` and `analyst_target_mean` converted properly.
+- **Cause:** `data_fetchers.calculate_price_change(data)` took `data['Close'].iloc[-1]` without `dropna()`. On London `.L` feeds with a trailing `NaN` bar, `current_price` was `NaN`. In Run 1 `bool(NaN)` was `True`; in Run 2 `_uk_info_to_gbp(NaN)` returned `None`, so `if week52high and current_price:` and `if current_price:` skipped those fields.
+- **Fix:** Dropped `NaN` close rows in `data_fetchers.calculate_price_change`; added finite-positive checks and fallbacks (`info['currentPrice']`/`regularMarketPrice`/`previousClose`, then last valid `df['Close']`) in `build_technical_facts`; always emit finite positive `week_52_high_price`/`week_52_low_price` in GBP once (no double conversion).
+- **Test:** `tests/test_ai_audit_fixes.py::TestUKCurrencyUnits::test_hsbal_trailing_nan_and_no_double_conversion_percentages_unchanged`.
+- **Note:** Per ground rules, `--live` was NOT re-run; UK 52-week and upside claims remain NOT covered by Run 2.
