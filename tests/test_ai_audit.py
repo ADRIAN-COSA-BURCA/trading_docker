@@ -251,6 +251,32 @@ class TestAIAuditAndAlignment(unittest.TestCase):
             "inconsistent",
         )
 
+    def test_rsi_interpretive_wording_rule_of_thumb(self):
+        self.assertEqual(
+            ai_audit.audit_claim({"type": "rsi", "numbers": [25.0], "text": "RSI is 25.0, indicating oversold conditions."}, {"rsi": 25.0}),
+            "consistent",
+        )
+        self.assertEqual(
+            ai_audit.audit_claim({"type": "rsi", "numbers": [55.0], "text": "RSI is 55.0, indicating oversold conditions."}, {"rsi": 55.0}),
+            "inconsistent",
+        )
+        self.assertEqual(
+            ai_audit.audit_claim({"type": "rsi", "numbers": [36.4], "text": "The RSI is 36.4, indicating a neutral position."}, {"rsi": 36.4}),
+            "consistent",
+        )
+        self.assertEqual(
+            ai_audit.audit_claim({"type": "rsi", "numbers": [75.0], "text": "RSI is 75.0, indicating overbought conditions."}, {"rsi": 75.0}),
+            "consistent",
+        )
+        self.assertEqual(
+            ai_audit.audit_claim({"type": "rsi", "numbers": [55.0], "text": "RSI is 55.0, indicating overbought conditions."}, {"rsi": 55.0}),
+            "inconsistent",
+        )
+        self.assertEqual(
+            ai_audit.audit_claim({"type": "rsi", "numbers": [25.0], "text": "RSI is 25.0, indicating a neutral position."}, {"rsi": 25.0}),
+            "inconsistent",
+        )
+
     def test_live_mode_saves_raw_json_and_rescore_roundtrips(self):
         idx = pd.date_range("2024-01-01", periods=5, freq="D")
         fake_df = pd.DataFrame({"Close": [100.0, 101.0, 102.0, 103.0, 104.0], "Volume": [1000] * 5}, index=idx)

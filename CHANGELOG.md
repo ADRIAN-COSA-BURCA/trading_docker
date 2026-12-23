@@ -114,3 +114,10 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 - **Cause:** State definitions and accepted checker phrases were implicit; summary did not warn when a sample contained only one alignment state.
 - **Fix:** Documented exact `aligned` / `mixed` / `diverging` definitions (`midpoint=5.0`, `neutral_band=0.25`) in `scoring.py` and accepted phrases in `ai_audit.py::_audit_alignment_text`. Added automatic single-state limitation warning in `ai_audit_summary.txt`.
 - **Test:** `tests/test_ai_audit.py::TestAIAuditAndAlignment::test_alignment_bidirectional_contradictions_and_negation` (covers `aligned`, `mixed`, `diverging` and cross-state contradictions).
+
+## Fix Item 5 — Rule-Based RSI Wording Check & Rescore of Run 2 Raw Outputs
+- **Defect:** `ai_audit.py` checked numeric RSI values but not interpretive wording (e.g. `"oversold"`/`"overbought"`/`"neutral"`).
+- **Cause:** No band-wording check existed for RSI claims.
+- **Fix:** Added a rule-of-thumb wording check in `ai_audit.py` (`<30` = oversold, `30–70` = neutral, `>70` = overbought), flagging contradictions as `inconsistent`, and explicitly documented in `ai_audit_summary.txt` that this is a rule of thumb rather than ground truth. Re-scored saved Run 2 raw outputs into `results/after/ai_audit_rescored/` (zero API calls).
+- **Test:** `tests/test_ai_audit.py::TestAIAuditAndAlignment::test_rsi_interpretive_wording_rule_of_thumb`.
+- **Before / After (Rescored Run 2, zero API calls):** Original Run 2 `178 consistent (90.8%), 0 inconsistent (0.0%), 18 unverifiable (9.2%)` -> Rescored Run 2 (`results/after/ai_audit_rescored/`) `196 consistent (100.0%), 0 inconsistent (0.0%), 0 unverifiable (0.0%)` (all 24 `earnings_date` claims now match; all 7 `rsi` claims pass numeric & rule-of-thumb wording checks).

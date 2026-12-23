@@ -527,19 +527,27 @@ def audit_claim_detailed(
         label, supplied, reason = _audit_analyst_fields(text, raw_nums, facts, tolerance)
         return ctype, label, supplied, reason
 
-    # 4. RSI
+    # 4. RSI (numeric value + documented rule-of-thumb wording check)
+    # Rule of thumb (not ground truth): <30 = oversold, >70 = overbought, 30-70 = neutral.
     if ctype == "rsi":
         actual_rsi = facts.get("rsi")
         if not _is_number(actual_rsi):
             return ctype, "unverifiable", "rsi=missing", "no rsi in facts"
+        rsi_val = float(actual_rsi)
         supplied = f"rsi={actual_rsi}"
         vals = _extract_rsi_values(claim)
         if not vals:
             return ctype, "unverifiable", supplied, "could not extract RSI value from claim"
         for v in vals:
-            if abs(v - float(actual_rsi)) > tolerance:
+            if abs(v - rsi_val) > tolerance:
                 return ctype, "inconsistent", supplied, f"claimed RSI {v} != supplied {actual_rsi}"
-        return ctype, "consistent", supplied, "matches supplied RSI"
+        if re.search(r"\boversold\b", tl) and rsi_val >= 30.0:
+            return ctype, "inconsistent", supplied, f"RSI wording mismatch (rule of thumb): claimed oversold but RSI={rsi_val} >= 30"
+        if re.search(r"\boverbought\b", tl) and rsi_val <= 70.0:
+            return ctype, "inconsistent", supplied, f"RSI wording mismatch (rule of thumb): claimed overbought but RSI={rsi_val} <= 70"
+        if re.search(r"\bneutral\b", tl) and (rsi_val < 30.0 or rsi_val > 70.0):
+            return ctype, "inconsistent", supplied, f"RSI wording mismatch (rule of thumb): claimed neutral but RSI={rsi_val} is outside 30-70"
+        return ctype, "consistent", supplied, "matches supplied RSI and rule-of-thumb band"
 
     # 5. Dividend yield (with percent-vs-fraction unit check)
     if ctype == "dividend_yield":
@@ -867,6 +875,7 @@ def _write_reports(
         f"- inconsistent: {counts['inconsistent']} ({100.0 * counts['inconsistent'] / denom:.1f}%)",
         f"- unverifiable: {counts['unverifiable']} ({100.0 * counts['unverifiable'] / denom:.1f}%)",
         f"Tolerance: +/-{TOLERANCE}",
+        "NOTE (interpretive checks): RSI wording check (<30 oversold, 30-70 neutral, >70 overbought) is a rule of thumb, not ground truth.",
         "",
         f"Alignment Distribution Across {len(alignment_by_stock)} Distinct Stocks:",
     ]
