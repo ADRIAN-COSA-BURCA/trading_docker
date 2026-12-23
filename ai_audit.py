@@ -314,6 +314,19 @@ def normalize_claim_type(claim: Dict[str, Any]) -> str:
 
 
 def _audit_alignment_text(text: str, facts: Dict[str, Any]) -> Tuple[str, str, str]:
+    """Verify alignment phrasing against code-computed ``mtfa_alignment``.
+
+    Accepted phrases per state:
+    - ``aligned``: positive agreement phrases ("agree", "agrees", "agreed",
+      "aligned", "in sync", "same direction", "unanimous") without negation.
+      Non-aligned phrases ("mixed", "diverg*", "conflict*", "split",
+      "no directional", "do not agree", "disagree", "not aligned") -> inconsistent.
+    - ``mixed`` / ``diverging``: non-aligned phrases above -> consistent.
+      (Note: ``mixed`` is intentionally accepted for both ``mixed`` and
+      ``diverging`` because the app prompt instructs the model to describe
+      non-aligned states as "mixed".) Positive agreement without negation
+      -> inconsistent.
+    """
     expected = (facts.get("mtfa_alignment") or "").lower()
     if not expected:
         return "unverifiable", "mtfa_alignment=missing", "no code-computed alignment in facts"
@@ -859,6 +872,14 @@ def _write_reports(
     ]
     for k in ("aligned", "mixed", "diverging", "unavailable"):
         lines.append(f"- {k}: {align_dist.get(k, 0)}")
+    if len(align_dist) == 1 and alignment_by_stock:
+        only_state = next(iter(align_dist.keys()))
+        other_states = [s for s in ("aligned", "mixed", "diverging") if s != only_state]
+        lines.append(
+            f"LIMITATION: All {len(alignment_by_stock)} stocks in this sample are '{only_state}'; "
+            f"states {other_states} were NOT exercised in the live sample, so alignment checks "
+            "reflect repetition of the supplied value rather than discrimination across states."
+        )
     for sym, info in alignment_by_stock.items():
         lines.append(
             f"  * {sym}: {info.get('alignment')} | scores={info.get('scores')} | labels={info.get('labels')}"

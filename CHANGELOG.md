@@ -108,3 +108,9 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 - **Fix:** Documented `DIVIDEND_YIELD_MIN_PCT = 3.5` (and why `<3.5%` yields are omitted from AI input only) in `ai_engine.py` (comment only; prompt untouched), `analysis_callbacks.py`, and `README.md`. Verified `data_fetchers.py` Consumer Defensive PE adjustment converts normalized percentage points back to decimal (`div_yield_pct / 100.0`). Threshold left unchanged.
 - **Test:** `tests/test_ai_audit_fixes.py::TestDividendYieldNormalization::test_ui_and_valuation_dividend_yield_units_not_100x` (`AAPL 0.33%`, `MSFT 0.89%`, `BP.L 4.74%`).
 - **Note:** No UI tab currently renders a standalone dividend-yield card; the valuation path in `data_fetchers.py` and DB persistence keep the un-filtered normalized value.
+
+## Fix Item 4 — Alignment Definitions, Tests & Sample Limitation Disclosure
+- **Defect:** All 10 Run 2 stocks evaluated as `diverging`, so `aligned` and `mixed` were never exercised live and `30/30` alignment checks showed repetition of the supplied value rather than discrimination.
+- **Cause:** State definitions and accepted checker phrases were implicit; summary did not warn when a sample contained only one alignment state.
+- **Fix:** Documented exact `aligned` / `mixed` / `diverging` definitions (`midpoint=5.0`, `neutral_band=0.25`) in `scoring.py` and accepted phrases in `ai_audit.py::_audit_alignment_text`. Added automatic single-state limitation warning in `ai_audit_summary.txt`.
+- **Test:** `tests/test_ai_audit.py::TestAIAuditAndAlignment::test_alignment_bidirectional_contradictions_and_negation` (covers `aligned`, `mixed`, `diverging` and cross-state contradictions).

@@ -209,6 +209,15 @@ class TestAIAuditAndAlignment(unittest.TestCase):
             ai_audit.audit_claim({"type": "alignment", "numbers": [], "text": "Daily, weekly and monthly signals agree."}, aligned_facts),
             "consistent",
         )
+        mixed_facts = {"mtfa_alignment": "mixed"}
+        self.assertEqual(
+            ai_audit.audit_claim({"type": "alignment", "numbers": [], "text": "Technical signals are mixed across timeframes."}, mixed_facts),
+            "consistent",
+        )
+        self.assertEqual(
+            ai_audit.audit_claim({"type": "alignment", "numbers": [], "text": "All timeframes are aligned."}, mixed_facts),
+            "inconsistent",
+        )
         diverging_facts = {"mtfa_alignment": "diverging"}
         self.assertEqual(
             ai_audit.audit_claim({"type": "alignment", "numbers": [], "text": "Signals do not agree."}, diverging_facts),
@@ -217,6 +226,10 @@ class TestAIAuditAndAlignment(unittest.TestCase):
         self.assertEqual(
             ai_audit.audit_claim({"type": "alignment", "numbers": [], "text": "All timeframes aligned."}, diverging_facts),
             "inconsistent",
+        )
+        self.assertEqual(
+            ai_audit.audit_claim({"type": "alignment", "numbers": [], "text": "Technical signals are mixed across timeframes."}, diverging_facts),
+            "consistent",
         )
 
     def test_ma200_and_rsi_extraction(self):

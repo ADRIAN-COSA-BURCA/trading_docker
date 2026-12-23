@@ -188,6 +188,21 @@ def compute_timeframe_alignment(
     """
     Deterministically compute timeframe alignment relative to the 5.0 midpoint
     so AI commentary cannot misdescribe mixed signals as aligned.
+
+    Exact state definitions (default ``midpoint=5.0``, ``neutral_band=0.25``):
+    - Per-timeframe label via ``classify_score``:
+      * ``bullish`` if score > 5.25
+      * ``bearish`` if score < 4.75
+      * ``neutral`` if 4.75 <= score <= 5.25
+    - Side of midpoint: ``above_5`` (>5.0), ``below_5`` (<5.0), or ``at_5`` (==5.0).
+    - Aggregate alignment state:
+      * ``aligned``: all timeframes share the SAME label AND lie on the SAME side
+        of the 5.0 midpoint (e.g. all bullish >5.25, or all bearish <4.75).
+      * ``mixed``: all timeframes share the same label (typically all ``neutral``)
+        but fall on DIFFERENT sides of 5.0 (e.g. 4.90, 5.05, 5.10).
+      * ``diverging``: timeframes fall into at least two different labels
+        (e.g. one ``neutral`` and two ``bearish``, or ``bullish`` and ``bearish``).
+      * ``unavailable``: no finite timeframe scores supplied.
     """
     labels = {
         tf: classify_score(sc, midpoint=midpoint, neutral_band=neutral_band)
