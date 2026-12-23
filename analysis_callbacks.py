@@ -143,7 +143,7 @@ def register_analysis_callbacks(app):
 
             if is_uk and company_info_dict:
                 print(f"Processing UK stock data for {symbol}")
-                if current_price and current_price > 50:  # Likely in pence
+                if current_price and current_price > 50 and not company_info_dict.get('_prices_in_gbp'):  # Likely in pence
                     uk_current_price = convert_uk_price(current_price)
                     print(f"Converted price {current_price} pence -> {uk_current_price}")
                     price_fields = ['currentPrice', 'previousClose', 'dayHigh', 'dayLow',
@@ -152,6 +152,7 @@ def register_analysis_callbacks(app):
                         if field in company_info_dict and company_info_dict[field] is not None:
                             if company_info_dict[field] > 50:
                                 company_info_dict[field] = convert_uk_price(company_info_dict[field])
+                    company_info_dict['_prices_in_gbp'] = True
                     current_price = uk_current_price
                     formatted_price = f"£{current_price:.4f}"
                 else:
@@ -428,8 +429,39 @@ def register_analysis_callbacks(app):
 def build_technical_facts(stored_data, symbol, include_live_lookups=True):
     """Build verified technical and contextual facts dict used by ai_engine."""
     facts = {}
+    is_uk = is_uk_stock(symbol)
+    raw_info = stored_data.get('company_info_dict') or {}
+    raw_currency = (raw_info.get('currency') or '').strip()
+    is_pence_feed = is_uk and raw_currency in ('GBp', 'GBX')
+    already_gbp = bool(raw_info.get('_prices_in_gbp'))
+
+    def _uk_info_to_gbp(val):
+        if val is None or not is_uk or already_gbp:
+            return val
+        fval = float(val)
+        if is_pence_feed or fval > 50:
+            return convert_uk_price(fval)
+        return fval
+
+    def _uk_series_to_gbp(val, ref_price_gbp):
+        if val is None or not is_uk:
+            return val
+        fval = float(val)
+        if ref_price_gbp and ref_price_gbp > 0:
+            # Guard against double-converting already-pound series or missing a >100GBP pence series
+            if fval / ref_price_gbp > 20:
+                return convert_uk_price(fval)
+            return fval
+        if is_pence_feed or fval > 50:
+            return convert_uk_price(fval)
+        return fval
 
     try:
+        info = raw_info
+        current_price = _uk_info_to_gbp(stored_data.get('current_price'))
+        week52high = _uk_info_to_gbp(info.get('fiftyTwoWeekHigh'))
+        week52low = _uk_info_to_gbp(info.get('fiftyTwoWeekLow'))
+
         df = pd.DataFrame(stored_data.get('data_df', []))
         idx = pd.to_datetime(stored_data.get('data_df_index', []))
         if not df.empty and len(idx) == len(df):
@@ -438,9 +470,11 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
             volume = df['Volume'].dropna() if 'Volume' in df else None
 
             if len(close) >= 200:
-                ma200 = close.rolling(200).mean().iloc[-1]
-                facts['ma_200'] = round(float(ma200), 2)
-                facts['price_vs_200ma'] = 'above' if close.iloc[-1] > ma200 else 'below'
+                ma200_raw = float(close.rolling(200).mean().iloc[-1])
+                latest_close_raw = float(close.iloc[-1])
+                ma200_gbp = _uk_series_to_gbp(ma200_raw, current_price)
+                facts['ma_200'] = round(float(ma200_gbp), 2)
+                facts['price_vs_200ma'] = 'above' if latest_close_raw > ma200_raw else 'below'
 
             diffs = close.diff().dropna()
             streak, direction = 0, None
@@ -475,11 +509,6 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
                     if abs(vol_shift_pct) >= 40:
                         facts['volatility_change_pct'] = vol_shift_pct
 
-        info = stored_data.get('company_info_dict') or {}
-        week52high = info.get('fiftyTwoWeekHigh')
-        week52low = info.get('fiftyTwoWeekLow')
-        current_price = stored_data.get('current_price')
-
         # --- FIX 2: cap/contextualize extreme 52-week-low percentages ---
         if week52high and current_price:
             facts['pct_from_52w_high'] = round((current_price - week52high) / week52high * 100, 2)
@@ -498,8 +527,21 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
                 facts['pct_from_52w_low'] = pct_from_low
 
         facts['sector'] = info.get('sector')
-        facts['currency'] = info.get('currency')
         facts['industry'] = info.get('industry')
+        if is_uk:
+            facts['currency'] = 'GBP'
+            facts['price_unit'] = 'GBP (£)'
+        else:
+            facts['currency'] = raw_currency or None
+            unit_map = {
+                'USD': 'USD ($)',
+                'GBP': 'GBP (£)',
+                'EUR': 'EUR (€)',
+                'CAD': 'CAD (CA$)',
+                'JPY': 'JPY (¥)',
+            }
+            if raw_currency in unit_map:
+                facts['price_unit'] = unit_map[raw_currency]
 
         div_yield_pct = normalize_dividend_yield_pct(info)
         if div_yield_pct is not None and div_yield_pct >= DIVIDEND_YIELD_MIN_PCT:
@@ -583,10 +625,11 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
         try:
             targets = t.get_analyst_price_targets()
             if targets and targets.get('mean'):
-                facts['analyst_target_mean'] = round(float(targets['mean']), 2)
+                target_mean_val = _uk_series_to_gbp(float(targets['mean']), current_price)
+                facts['analyst_target_mean'] = round(float(target_mean_val), 2)
                 if current_price:
                     facts['analyst_target_upside_pct'] = round(
-                        (targets['mean'] - current_price) / current_price * 100, 1
+                        (target_mean_val - current_price) / current_price * 100, 1
                     )
         except Exception:
             pass

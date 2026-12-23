@@ -2,6 +2,9 @@ import unittest
 
 import pandas as pd
 
+from unittest.mock import MagicMock, patch
+
+import ai_engine
 import analysis_callbacks
 from data_fetchers import normalize_dividend_yield_pct
 
@@ -50,6 +53,74 @@ class TestDividendYieldNormalization(unittest.TestCase):
             "currency": "USD",
         }
         self.assertAlmostEqual(normalize_dividend_yield_pct(info), 0.33, places=2)
+
+
+class TestUKCurrencyUnits(unittest.TestCase):
+    def test_hsbal_pence_converted_to_gbp_including_ma200_and_target(self):
+        idx = pd.date_range("2024-01-01", periods=205, freq="D")
+        df = pd.DataFrame({"Close": [1385.35] * 205, "Volume": [1000] * 205}, index=idx)
+        info = {
+            "currency": "GBp",
+            "fiftyTwoWeekHigh": 1610.0,
+            "fiftyTwoWeekLow": 1119.0,
+        }
+        fake_ticker = MagicMock()
+        fake_ticker.calendar = {}
+        fake_ticker.earnings_dates = None
+        fake_ticker.get_analyst_price_targets.return_value = {"mean": 1538.82}
+        fake_ticker.get_recommendations.return_value = None
+        fake_ticker.insider_transactions = None
+
+        with (
+            patch("yfinance.Ticker", return_value=fake_ticker),
+            patch("news_feed.fetch_headlines", return_value=[]),
+        ):
+            facts = analysis_callbacks.build_technical_facts(
+                {
+                    "data_df": df.to_dict("records"),
+                    "data_df_index": idx.strftime("%Y-%m-%d %H:%M:%S").tolist(),
+                    "company_info_dict": info,
+                    "current_price": 1350.0,
+                },
+                "HSBA.L",
+                include_live_lookups=True,
+            )
+
+        self.assertEqual(facts["currency"], "GBP")
+        self.assertEqual(facts["price_unit"], "GBP (£)")
+        self.assertEqual(facts["week_52_high_price"], 16.10)
+        self.assertEqual(facts["week_52_low_price"], 11.19)
+        self.assertEqual(facts["ma_200"], 13.85)
+        self.assertEqual(facts["analyst_target_mean"], 15.39)
+
+        enriched = ai_engine._enrich_facts(facts)
+        self.assertEqual(enriched["week_52_high_price"], "£16.10")
+        self.assertEqual(enriched["week_52_low_price"], "£11.19")
+        self.assertEqual(enriched["ma_200"], "£13.85")
+        self.assertEqual(enriched["analyst_target_mean"], "£15.39")
+
+    def test_bpl_pence_converted_and_gbx_formatted_as_pence(self):
+        facts = analysis_callbacks.build_technical_facts(
+            {
+                "company_info_dict": {
+                    "currency": "GBp",
+                    "fiftyTwoWeekHigh": 638.54,
+                    "fiftyTwoWeekLow": 413.30,
+                },
+                "current_price": 520.0,
+            },
+            "BP.L",
+            include_live_lookups=False,
+        )
+        self.assertEqual(facts["week_52_high_price"], 6.39)
+        self.assertEqual(facts["week_52_low_price"], 4.13)
+        self.assertEqual(facts["currency"], "GBP")
+
+        # Explicit GBX (pence) unit must render with 'p', never '£'
+        gbx_enriched = ai_engine._enrich_facts(
+            {"currency": "GBX", "price_unit": "GBX (pence)", "ma_200": 638.54}
+        )
+        self.assertEqual(gbx_enriched["ma_200"], "638.54p")
 
 
 if __name__ == "__main__":

@@ -61,3 +61,10 @@ All changes follow `improvement_plan.md` ground rules: minimum-invasive, no test
 - **Fix:** Added `normalize_dividend_yield_pct(info)` in `data_fetchers.py` (cross-checking against `trailingAnnualDividendYield` or `dividendRate/price`, defaulting to percentage points for `yfinance 1.x`), reused in `analysis_callbacks.py` and `data_fetchers.py`.
 - **Test:** `tests/test_ai_audit_fixes.py::TestDividendYieldNormalization` (`AAPL 0.33` -> omitted below 3.5%, `MSFT 0.89`, `NVDA 0.73`, `BP.L 4.74` -> included, legacy decimal `0.0033` -> `0.33%`).
 - **Before / After:** `AAPL 33.00%` -> `0.33%` (omitted below materiality threshold); `MSFT 89.00%` -> `0.89%`; `NVDA 73.00%` -> `0.73%`; `BP.L 4.74%` -> `4.74%`.
+
+## Fix A2 — UK GBp/GBX Pence-to-Pounds Conversion & Explicit `price_unit`
+- **Defect:** UK stocks displayed pence values with a pound symbol in AI insights (`HSBA.L £1,119.00 to £1,610.00`, `BP.L £638.54`).
+- **Cause:** `build_technical_facts` did not convert `ma_200`, `analyst_target_mean`, or unconverted `fiftyTwoWeekHigh`/`fiftyTwoWeekLow` from GBp pence to GBP pounds, while `ai_engine._enrich_facts` prefixed `GBp`/`GBX` with `£`.
+- **Fix:** Reused `uk_stock_utils.is_uk_stock` and `uk_stock_utils.convert_uk_price` in `build_technical_facts` to convert UK prices, 52-week levels, `ma_200`, and `analyst_target_mean` consistently to GBP pounds (setting `currency="GBP"` and `price_unit="GBP (£)"`, guarded against double-conversion via `_prices_in_gbp` and price ratio checks). Updated `ai_engine.py` to format explicit `GBX`/`pence` values with `p` and instruct the model to preserve the stated `price_unit`.
+- **Test:** `tests/test_ai_audit_fixes.py::TestUKCurrencyUnits` (`HSBA.L` & `BP.L`).
+- **Before / After:** `HSBA.L £1,610.00 / £1,119.00 / £1,385.35 / £1,538.82` -> `£16.10 / £11.19 / £13.85 / £15.39`; `BP.L £638.54 / £413.30 / £667.01` -> `£6.39 / £4.13 / £6.67`.

@@ -127,13 +127,19 @@ def _enrich_facts(facts: Dict[str, Any]) -> Dict[str, Any]:
             f["target_gap_read"] = f"meaningful downside of {abs(up):.1f}% to the mean target"
         f.pop("analyst_target_upside_pct", None)
 
-    # Pre-format prices with the currency symbol so the model can't drop it
-    symbols = {"USD": "$", "GBP": "£", "GBp": "£", "GBX": "£", "EUR": "€", "CAD": "CA$", "JPY": "¥"}
-    sym = symbols.get(f.get("currency"))
-    if sym:
+    # Pre-format prices with the explicit currency unit so the model never mixes £ and pence (GBX)
+    price_unit = f.get("price_unit") or ""
+    if f.get("currency") == "GBX" or "GBX" in price_unit or "pence" in price_unit.lower():
         for k in ("week_52_high_price", "week_52_low_price", "ma_200", "analyst_target_mean"):
             if isinstance(f.get(k), (int, float)):
-                f[k] = f"{sym}{f[k]:,.2f}"
+                f[k] = f"{f[k]:,.2f}p"
+    else:
+        symbols = {"USD": "$", "GBP": "£", "GBp": "£", "GBX": "£", "EUR": "€", "CAD": "CA$", "JPY": "¥"}
+        sym = symbols.get(f.get("currency"))
+        if sym:
+            for k in ("week_52_high_price", "week_52_low_price", "ma_200", "analyst_target_mean"):
+                if isinstance(f.get(k), (int, float)):
+                    f[k] = f"{sym}{f[k]:,.2f}"
 
     # Analyst sample size
     cons = f.get("analyst_consensus_latest")
@@ -210,8 +216,9 @@ def _build_prompt(symbol: str, facts: Dict[str, Any]) -> str:
         "bullet directly references a headline.\n\n"
         "Hard rules:\n"
         "- Do not invent any figures not listed above, and do not round or restate them differently.\n"
-        "- Use each price, target and moving average exactly as written in the facts, including any "
-        "currency symbol already attached to it.\n"
+        "- Use each price, target and moving average exactly as written in the facts, including the "
+        "stated price_unit / currency symbol already attached to it (never write £ for pence/GBX values, "
+        "and never multiply or divide prices by 100).\n"
         "- Never tell the reader to buy, sell, hold, reduce, add, accumulate or avoid, and never give "
         "an overall verdict such as 'supportive', 'cautious', 'bullish' or 'bearish'.\n"
         "- Do not add a closing summary or recap bullet. End after the last fact-based bullet.\n"
