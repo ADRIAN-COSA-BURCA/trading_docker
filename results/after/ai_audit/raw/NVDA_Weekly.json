@@ -1,0 +1,151 @@
+{
+  "symbol": "NVDA",
+  "timeframe": "Weekly",
+  "period": "2y",
+  "mode": "live",
+  "run_date": "2026-12-23T00:25:22Z",
+  "commit": "84d7ae2",
+  "model": "gpt-4o-mini",
+  "temperature": 0.2,
+  "facts": {
+    "ma_200": 198.51,
+    "price_vs_200ma": "below",
+    "short_term_price_volatility_change_pct": -40.9,
+    "pct_from_52w_high": -44.56,
+    "week_52_high_price": 243.37,
+    "week_52_low_price": 118.25,
+    "pct_from_52w_low": 14.11,
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "currency": "USD",
+    "price_unit": "USD ($)",
+    "short_percent_of_float": 1.44,
+    "rsi": 42.5,
+    "rsi_label": "neutral",
+    "mtfa_scores": {
+      "Daily": 5.12,
+      "Weekly": 3.22,
+      "Monthly": 2.94
+    },
+    "mtfa_alignment": "diverging",
+    "mtfa_alignment_summary": "Timeframes show mixed/diverging signals (Daily: neutral, Weekly: bearish, Monthly: bearish) relative to 5.0.",
+    "mtfa_timeframe_labels": {
+      "Daily": "neutral",
+      "Weekly": "bearish",
+      "Monthly": "bearish"
+    },
+    "next_earnings_date": "2027-02-24",
+    "analyst_target_mean": 231.21,
+    "analyst_target_upside_pct": 71.4,
+    "analyst_consensus_latest": {
+      "strongBuy": 11,
+      "buy": 40,
+      "hold": 12,
+      "sell": 2,
+      "strongSell": 0
+    },
+    "analyst_count": 65,
+    "analyst_sentiment_trend": "improving",
+    "latest_insider_transaction": {
+      "insider": "TETER TIMOTHY S",
+      "transaction_type": "",
+      "shares": "30463",
+      "date": "2026-12-14 00:00:00"
+    },
+    "recent_headlines": [
+      "This Nvidia ETF is up about 40% in the quarter. Think twice before you hop in"
+    ],
+    "timeframe": "Weekly",
+    "period": "2y"
+  },
+  "enriched_facts": {
+    "ma_200": "$198.51",
+    "price_vs_200ma": "below",
+    "short_term_price_volatility_change_pct": -40.9,
+    "pct_from_52w_high": -44.56,
+    "week_52_high_price": "$243.37",
+    "week_52_low_price": "$118.25",
+    "pct_from_52w_low": 14.11,
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "currency": "USD",
+    "price_unit": "USD ($)",
+    "rsi": 42.5,
+    "rsi_label": "neutral",
+    "mtfa_alignment": "diverging",
+    "mtfa_alignment_summary": "Timeframes show mixed/diverging signals (Daily: neutral, Weekly: bearish, Monthly: bearish) relative to 5.0.",
+    "mtfa_timeframe_labels": {
+      "Daily": "neutral",
+      "Weekly": "bearish",
+      "Monthly": "bearish"
+    },
+    "next_earnings_date": "2027-02-24",
+    "analyst_target_mean": "$231.21",
+    "analyst_consensus_latest": {
+      "strongBuy": 11,
+      "buy": 40,
+      "hold": 12,
+      "sell": 2,
+      "strongSell": 0
+    },
+    "analyst_count": 65,
+    "analyst_sentiment_trend": "improving",
+    "recent_headlines": [
+      "This Nvidia ETF is up about 40% in the quarter. Think twice before you hop in"
+    ],
+    "timeframe": "Weekly",
+    "period": "2y",
+    "target_gap_read": "meaningful upside of 71.4% to the mean target",
+    "technical_read": "mixed signals across timeframes, no directional call"
+  },
+  "prompt": "You are a professional equity analyst writing neutral, fact-based notes. Stock ticker: NVDA (Sector: Technology, Industry: Semiconductors).\n\nVerified facts:\n- ma_200: $198.51\n- price_vs_200ma: below\n- short_term_price_volatility_change_pct: -40.9\n- pct_from_52w_high: -44.56\n- week_52_high_price: $243.37\n- week_52_low_price: $118.25\n- pct_from_52w_low: 14.11\n- sector: Technology\n- industry: Semiconductors\n- currency: USD\n- price_unit: USD ($)\n- rsi: 42.5\n- rsi_label: neutral\n- mtfa_alignment: diverging\n- mtfa_alignment_summary: Timeframes show mixed/diverging signals (Daily: neutral, Weekly: bearish, Monthly: bearish) relative to 5.0.\n- mtfa_timeframe_labels: {'Daily': 'neutral', 'Weekly': 'bearish', 'Monthly': 'bearish'}\n- next_earnings_date: 2027-02-24\n- analyst_target_mean: $231.21\n- analyst_consensus_latest: {'strongBuy': 11, 'buy': 40, 'hold': 12, 'sell': 2, 'strongSell': 0}\n- analyst_count: 65\n- analyst_sentiment_trend: improving\n- recent_headlines: ['This Nvidia ETF is up about 40% in the quarter. Think twice before you hop in']\n- timeframe: Weekly\n- period: 2y\n- target_gap_read: meaningful upside of 71.4% to the mean target\n- technical_read: mixed signals across timeframes, no directional call\n\nUsing ONLY the facts above, write between 3 and 7 concise bullet points, as many as the facts genuinely support. Do not pad. Only include an angle if its fact is present, in this order:\n1. Position relative to key levels: if both pct_from_52w_high and pct_from_52w_low (or rebound_from_depressed_low) are present, state both.\n2. Analyst sentiment and price target: describe the gap using target_gap_read, and the analyst counts if present.\n3. Dividend yield, insider transaction, earnings date, and short_percent_of_float (only if present).\n4. Trend and technicals: price versus ma_200, then the conclusion from technical_read or mtfa_alignment.\n5. Short-term price volatility change (short_term_price_volatility_change_pct) and/or daily trading volume change (daily_trading_volume_change_pct), ONLY if the exact field is present. Never confuse trading volume with price volatility.\n6. One bullet framed through AI/cloud demand cycles, chip supply, and competitive moat trends, ONLY if recent_headlines is present and the bullet directly references one of those headlines. If recent_headlines is absent, say nothing about news or unrelated headlines.\n\nHard rules:\n- Do not invent any figures not listed above, and do not round or restate them differently.\n- Use each price, target and moving average exactly as written in the facts, including the stated price_unit / currency symbol already attached to it (never write \u00a3 for pence/GBX values, and never multiply or divide prices by 100).\n- Never tell the reader to buy, sell, hold, reduce, add, accumulate or avoid, and never give an overall verdict such as 'supportive', 'cautious', 'bullish' or 'bearish'.\n- Do not add a closing summary or recap bullet. End after the last fact-based bullet.\n- When target_gap_read says the price is close to the mean target, write exactly that and do not quote any gap percentage. Never describe the price as above or below the target unless target_gap_read says so.\n- When target_gap_read states a meaningful upside or downside, use that figure and direction exactly as given.\n- If analyst_sample_note is present, mention the small analyst sample.\n- Describe an insider transaction as a purchase or sale only as transaction_type states. Never infer confidence or intent from it.\n- If technical_read says the signals agree, write 'daily, weekly and monthly signals agree' and do not imply they are bullish or bearish.\n- Describe price versus ma_200 as 'trading above/below its 200-day average'.\n- If technicals are mixed or diverging, say the signals are mixed and give no directional view. Never use the term 'MTFA' and never quote individual timeframe scores.\n- If short_term_price_volatility_change_pct is present, call it 'short-term price volatility change'. Never call it volume or annual volatility, and do not infer market activity from it.\n- If daily_trading_volume_change_pct is present, call it 'daily trading volume change'. Never call it volatility.\n- State dividend yield as a figure only. Do not call it steady, reliable or supportive income.\n- If a fact is missing, silently drop that bullet. Never mention missing data.\n- Format: one bullet per line, no numbering, no markdown, plain text, under 25 words each.\n\nReturn ONLY a JSON object of the form:\n{\"claims\": [{\"type\": \"price_range|analyst_target|analyst_count|upside|sma200|rsi|dividend_yield|volatility_change|volume_change|alignment|earnings_date|news|other\", \"numbers\": [numeric_values_used], \"text\": \"single concise factual sentence\"}]}\nUse ONLY those exact claim type values. Put at most one main concept per claim where possible.",
+  "raw_response": "{\"claims\":[{\"type\":\"price_range\",\"numbers\":[243.37,118.25],\"text\":\"The stock is 44.56% from its 52-week high and 14.11% from its 52-week low.\"},{\"type\":\"analyst_target\",\"numbers\":[231.21],\"text\":\"There is a meaningful upside of 71.4% to the mean target.\"},{\"type\":\"analyst_count\",\"numbers\":[65],\"text\":\"Analyst consensus includes 11 strong buys, 40 buys, 12 holds, and 2 sells.\"},{\"type\":\"sma200\",\"numbers\":[198.51],\"text\":\"The stock is trading below its 200-day average.\"},{\"type\":\"alignment\",\"numbers\":[],\"text\":\"Technical signals are mixed across timeframes.\"},{\"type\":\"volatility_change\",\"numbers\":[-40.9],\"text\":\"Short-term price volatility change is -40.9.\"},{\"type\":\"news\",\"numbers\":[],\"text\":\"Recent headlines mention a Nvidia ETF up about 40% in the quarter.\"}]}",
+  "claims": [
+    {
+      "type": "price_range",
+      "numbers": [
+        243.37,
+        118.25
+      ],
+      "text": "The stock is 44.56% from its 52-week high and 14.11% from its 52-week low."
+    },
+    {
+      "type": "analyst_target",
+      "numbers": [
+        231.21
+      ],
+      "text": "There is a meaningful upside of 71.4% to the mean target."
+    },
+    {
+      "type": "analyst_count",
+      "numbers": [
+        65
+      ],
+      "text": "Analyst consensus includes 11 strong buys, 40 buys, 12 holds, and 2 sells."
+    },
+    {
+      "type": "sma200",
+      "numbers": [
+        198.51
+      ],
+      "text": "The stock is trading below its 200-day average."
+    },
+    {
+      "type": "alignment",
+      "numbers": [],
+      "text": "Technical signals are mixed across timeframes."
+    },
+    {
+      "type": "volatility_change",
+      "numbers": [
+        -40.9
+      ],
+      "text": "Short-term price volatility change is -40.9."
+    },
+    {
+      "type": "news",
+      "numbers": [],
+      "text": "Recent headlines mention a Nvidia ETF up about 40% in the quarter."
+    }
+  ]
+}

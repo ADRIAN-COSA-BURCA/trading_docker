@@ -1,0 +1,149 @@
+{
+  "symbol": "XOM",
+  "timeframe": "Daily",
+  "period": "1y",
+  "mode": "live",
+  "run_date": "2026-12-23T00:25:22Z",
+  "commit": "84d7ae2",
+  "model": "gpt-4o-mini",
+  "temperature": 0.2,
+  "facts": {
+    "ma_200": 157.59,
+    "price_vs_200ma": "above",
+    "streak_days": 5,
+    "streak_direction": "up",
+    "short_term_price_volatility_change_pct": 80.4,
+    "pct_from_52w_high": -15.82,
+    "week_52_high_price": 188.5,
+    "week_52_low_price": 118.27,
+    "pct_from_52w_low": 34.16,
+    "sector": "Energy",
+    "industry": "Oil & Gas Integrated",
+    "currency": "USD",
+    "price_unit": "USD ($)",
+    "short_percent_of_float": 1.19,
+    "rsi": 49.5,
+    "rsi_label": "neutral",
+    "mtfa_scores": {
+      "Daily": 5.0,
+      "Weekly": 3.81,
+      "Monthly": 3.98
+    },
+    "mtfa_alignment": "diverging",
+    "mtfa_alignment_summary": "Timeframes show mixed/diverging signals (Daily: neutral, Weekly: bearish, Monthly: bearish) relative to 5.0.",
+    "mtfa_timeframe_labels": {
+      "Daily": "neutral",
+      "Weekly": "bearish",
+      "Monthly": "bearish"
+    },
+    "next_earnings_date": "2027-01-29",
+    "analyst_target_mean": 183.57,
+    "analyst_target_upside_pct": 15.7,
+    "analyst_consensus_latest": {
+      "strongBuy": 4,
+      "buy": 7,
+      "hold": 16,
+      "sell": 0,
+      "strongSell": 0
+    },
+    "analyst_count": 27,
+    "analyst_sentiment_trend": "improving",
+    "latest_insider_transaction": {
+      "insider": "WILLIAMS JACK P JR",
+      "transaction_type": "",
+      "shares": "5000",
+      "date": "2026-11-30 00:00:00"
+    },
+    "timeframe": "Daily",
+    "period": "1y"
+  },
+  "enriched_facts": {
+    "ma_200": "$157.59",
+    "price_vs_200ma": "above",
+    "streak_days": 5,
+    "streak_direction": "up",
+    "short_term_price_volatility_change_pct": 80.4,
+    "pct_from_52w_high": -15.82,
+    "week_52_high_price": "$188.50",
+    "week_52_low_price": "$118.27",
+    "pct_from_52w_low": 34.16,
+    "sector": "Energy",
+    "industry": "Oil & Gas Integrated",
+    "currency": "USD",
+    "price_unit": "USD ($)",
+    "rsi": 49.5,
+    "rsi_label": "neutral",
+    "mtfa_alignment": "diverging",
+    "mtfa_alignment_summary": "Timeframes show mixed/diverging signals (Daily: neutral, Weekly: bearish, Monthly: bearish) relative to 5.0.",
+    "mtfa_timeframe_labels": {
+      "Daily": "neutral",
+      "Weekly": "bearish",
+      "Monthly": "bearish"
+    },
+    "next_earnings_date": "2027-01-29",
+    "analyst_target_mean": "$183.57",
+    "analyst_consensus_latest": {
+      "strongBuy": 4,
+      "buy": 7,
+      "hold": 16,
+      "sell": 0,
+      "strongSell": 0
+    },
+    "analyst_count": 27,
+    "analyst_sentiment_trend": "improving",
+    "timeframe": "Daily",
+    "period": "1y",
+    "target_gap_read": "meaningful upside of 15.7% to the mean target",
+    "technical_read": "mixed signals across timeframes, no directional call"
+  },
+  "prompt": "You are a professional equity analyst writing neutral, fact-based notes. Stock ticker: XOM (Sector: Energy, Industry: Oil & Gas Integrated).\n\nVerified facts:\n- ma_200: $157.59\n- price_vs_200ma: above\n- streak_days: 5\n- streak_direction: up\n- short_term_price_volatility_change_pct: 80.4\n- pct_from_52w_high: -15.82\n- week_52_high_price: $188.50\n- week_52_low_price: $118.27\n- pct_from_52w_low: 34.16\n- sector: Energy\n- industry: Oil & Gas Integrated\n- currency: USD\n- price_unit: USD ($)\n- rsi: 49.5\n- rsi_label: neutral\n- mtfa_alignment: diverging\n- mtfa_alignment_summary: Timeframes show mixed/diverging signals (Daily: neutral, Weekly: bearish, Monthly: bearish) relative to 5.0.\n- mtfa_timeframe_labels: {'Daily': 'neutral', 'Weekly': 'bearish', 'Monthly': 'bearish'}\n- next_earnings_date: 2027-01-29\n- analyst_target_mean: $183.57\n- analyst_consensus_latest: {'strongBuy': 4, 'buy': 7, 'hold': 16, 'sell': 0, 'strongSell': 0}\n- analyst_count: 27\n- analyst_sentiment_trend: improving\n- timeframe: Daily\n- period: 1y\n- target_gap_read: meaningful upside of 15.7% to the mean target\n- technical_read: mixed signals across timeframes, no directional call\n\nUsing ONLY the facts above, write between 3 and 7 concise bullet points, as many as the facts genuinely support. Do not pad. Only include an angle if its fact is present, in this order:\n1. Position relative to key levels: if both pct_from_52w_high and pct_from_52w_low (or rebound_from_depressed_low) are present, state both.\n2. Analyst sentiment and price target: describe the gap using target_gap_read, and the analyst counts if present.\n3. Dividend yield, insider transaction, earnings date, and short_percent_of_float (only if present).\n4. Trend and technicals: price versus ma_200, then the conclusion from technical_read or mtfa_alignment.\n5. Short-term price volatility change (short_term_price_volatility_change_pct) and/or daily trading volume change (daily_trading_volume_change_pct), ONLY if the exact field is present. Never confuse trading volume with price volatility.\n6. One bullet framed through oil/gas price trends, OPEC supply decisions, and geopolitical supply risk, ONLY if recent_headlines is present and the bullet directly references one of those headlines. If recent_headlines is absent, say nothing about news or unrelated headlines.\n\nHard rules:\n- Do not invent any figures not listed above, and do not round or restate them differently.\n- Use each price, target and moving average exactly as written in the facts, including the stated price_unit / currency symbol already attached to it (never write \u00a3 for pence/GBX values, and never multiply or divide prices by 100).\n- Never tell the reader to buy, sell, hold, reduce, add, accumulate or avoid, and never give an overall verdict such as 'supportive', 'cautious', 'bullish' or 'bearish'.\n- Do not add a closing summary or recap bullet. End after the last fact-based bullet.\n- When target_gap_read says the price is close to the mean target, write exactly that and do not quote any gap percentage. Never describe the price as above or below the target unless target_gap_read says so.\n- When target_gap_read states a meaningful upside or downside, use that figure and direction exactly as given.\n- If analyst_sample_note is present, mention the small analyst sample.\n- Describe an insider transaction as a purchase or sale only as transaction_type states. Never infer confidence or intent from it.\n- If technical_read says the signals agree, write 'daily, weekly and monthly signals agree' and do not imply they are bullish or bearish.\n- Describe price versus ma_200 as 'trading above/below its 200-day average'.\n- If technicals are mixed or diverging, say the signals are mixed and give no directional view. Never use the term 'MTFA' and never quote individual timeframe scores.\n- If short_term_price_volatility_change_pct is present, call it 'short-term price volatility change'. Never call it volume or annual volatility, and do not infer market activity from it.\n- If daily_trading_volume_change_pct is present, call it 'daily trading volume change'. Never call it volatility.\n- State dividend yield as a figure only. Do not call it steady, reliable or supportive income.\n- If a fact is missing, silently drop that bullet. Never mention missing data.\n- Format: one bullet per line, no numbering, no markdown, plain text, under 25 words each.\n\nReturn ONLY a JSON object of the form:\n{\"claims\": [{\"type\": \"price_range|analyst_target|analyst_count|upside|sma200|rsi|dividend_yield|volatility_change|volume_change|alignment|earnings_date|news|other\", \"numbers\": [numeric_values_used], \"text\": \"single concise factual sentence\"}]}\nUse ONLY those exact claim type values. Put at most one main concept per claim where possible.",
+  "raw_response": "{\"claims\":[{\"type\":\"price_range\",\"numbers\":[188.5,118.27],\"text\":\"The stock is 15.82% from its 52-week high of $188.50 and 34.16% from its 52-week low of $118.27.\"},{\"type\":\"analyst_target\",\"numbers\":[183.57],\"text\":\"There is a meaningful upside of 15.7% to the mean analyst target of $183.57.\"},{\"type\":\"analyst_count\",\"numbers\":[27],\"text\":\"Analyst consensus includes 4 strong buys, 7 buys, 16 holds, and no sells.\"},{\"type\":\"sma200\",\"numbers\":[157.59],\"text\":\"The stock is trading above its 200-day average of $157.59.\"},{\"type\":\"alignment\",\"numbers\":[],\"text\":\"Technical signals are mixed across timeframes.\"},{\"type\":\"volatility_change\",\"numbers\":[80.4],\"text\":\"Short-term price volatility change is 80.4%.\"},{\"type\":\"earnings_date\",\"numbers\":[],\"text\":\"Next earnings date is January 29, 2027.\"}]}",
+  "claims": [
+    {
+      "type": "price_range",
+      "numbers": [
+        188.5,
+        118.27
+      ],
+      "text": "The stock is 15.82% from its 52-week high of $188.50 and 34.16% from its 52-week low of $118.27."
+    },
+    {
+      "type": "analyst_target",
+      "numbers": [
+        183.57
+      ],
+      "text": "There is a meaningful upside of 15.7% to the mean analyst target of $183.57."
+    },
+    {
+      "type": "analyst_count",
+      "numbers": [
+        27
+      ],
+      "text": "Analyst consensus includes 4 strong buys, 7 buys, 16 holds, and no sells."
+    },
+    {
+      "type": "sma200",
+      "numbers": [
+        157.59
+      ],
+      "text": "The stock is trading above its 200-day average of $157.59."
+    },
+    {
+      "type": "alignment",
+      "numbers": [],
+      "text": "Technical signals are mixed across timeframes."
+    },
+    {
+      "type": "volatility_change",
+      "numbers": [
+        80.4
+      ],
+      "text": "Short-term price volatility change is 80.4%."
+    },
+    {
+      "type": "earnings_date",
+      "numbers": [],
+      "text": "Next earnings date is January 29, 2027."
+    }
+  ]
+}

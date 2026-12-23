@@ -1,0 +1,50 @@
+AI Output Audit Summary (mode=live)
+Run Date (UTC): 2026-12-23T00:25:22Z
+Git Commit: 84d7ae2
+Model: gpt-4o-mini | Temperature: 0.2
+Data Source: yFinance + analysis_controller.perform_analysis / multi_timeframe_analysis
+Distinct stocks: 10
+Distinct (stock, timeframe) combinations: 30 (expected 10 x 3 = 30)
+NOTE: The 3 timeframes per stock share identical 52-week, analyst, dividend, and headline inputs; outputs are NOT 30 independent samples.
+Completed outputs: 30 | Failed outputs: 0
+
+Overall Results:
+Total claims audited: 196
+- consistent:   178 (90.8%)
+- inconsistent: 0 (0.0%)
+- unverifiable: 18 (9.2%)
+Tolerance: +/-0.01
+
+Alignment Distribution Across 10 Distinct Stocks:
+- aligned: 0
+- mixed: 0
+- diverging: 10
+- unavailable: 0
+  * AAPL: diverging | scores={'Daily': 4.82, 'Weekly': 4.55, 'Monthly': 4.75} | labels={'Daily': 'neutral', 'Weekly': 'bearish', 'Monthly': 'neutral'}
+  * MSFT: diverging | scores={'Daily': 4.82, 'Weekly': 3.79, 'Monthly': 3.93} | labels={'Daily': 'neutral', 'Weekly': 'bearish', 'Monthly': 'bearish'}
+  * NVDA: diverging | scores={'Daily': 5.12, 'Weekly': 3.22, 'Monthly': 2.94} | labels={'Daily': 'neutral', 'Weekly': 'bearish', 'Monthly': 'bearish'}
+  * JPM: diverging | scores={'Daily': 4.82, 'Weekly': 3.86, 'Monthly': 3.61} | labels={'Daily': 'neutral', 'Weekly': 'bearish', 'Monthly': 'bearish'}
+  * XOM: diverging | scores={'Daily': 5.0, 'Weekly': 3.81, 'Monthly': 3.98} | labels={'Daily': 'neutral', 'Weekly': 'bearish', 'Monthly': 'bearish'}
+  * JNJ: diverging | scores={'Daily': 4.82, 'Weekly': 2.67, 'Monthly': 2.8} | labels={'Daily': 'neutral', 'Weekly': 'bearish', 'Monthly': 'bearish'}
+  * PG: diverging | scores={'Daily': 4.64, 'Weekly': 4.98, 'Monthly': 5.18} | labels={'Daily': 'bearish', 'Weekly': 'neutral', 'Monthly': 'neutral'}
+  * HD: diverging | scores={'Daily': 5.04, 'Weekly': 3.28, 'Monthly': 3.5} | labels={'Daily': 'neutral', 'Weekly': 'bearish', 'Monthly': 'bearish'}
+  * HSBA.L: diverging | scores={'Daily': 5.29, 'Weekly': 4.0, 'Monthly': 4.0} | labels={'Daily': 'bullish', 'Weekly': 'bearish', 'Monthly': 'bearish'}
+  * BP.L: diverging | scores={'Daily': 4.86, 'Weekly': 4.55, 'Monthly': 4.55} | labels={'Daily': 'neutral', 'Weekly': 'bearish', 'Monthly': 'bearish'}
+
+Breakdown by Claim Type:
+claim_type           total     consistent     inconsistent     unverifiable
+price_range             24    24 (100.0%)     0 (  0.0%)     0 (  0.0%)
+analyst_target          12    12 (100.0%)     0 (  0.0%)     0 (  0.0%)
+analyst_count           30    30 (100.0%)     0 (  0.0%)     0 (  0.0%)
+upside                  18    18 (100.0%)     0 (  0.0%)     0 (  0.0%)
+sma200                  30    30 (100.0%)     0 (  0.0%)     0 (  0.0%)
+rsi                      7     7 (100.0%)     0 (  0.0%)     0 (  0.0%)
+dividend_yield           3     3 (100.0%)     0 (  0.0%)     0 (  0.0%)
+volatility_change       12    12 (100.0%)     0 (  0.0%)     0 (  0.0%)
+volume_change            3     3 (100.0%)     0 (  0.0%)     0 (  0.0%)
+alignment               30    30 (100.0%)     0 (  0.0%)     0 (  0.0%)
+earnings_date           24     6 ( 25.0%)     0 (  0.0%)    18 ( 75.0%)
+news                     3     3 (100.0%)     0 (  0.0%)     0 (  0.0%)
+
+Inconsistent Claims (0):
+- None

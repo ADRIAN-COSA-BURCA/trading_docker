@@ -1,0 +1,136 @@
+{
+  "symbol": "HD",
+  "timeframe": "Daily",
+  "period": "1y",
+  "mode": "live",
+  "run_date": "2026-12-23T00:25:22Z",
+  "commit": "84d7ae2",
+  "model": "gpt-4o-mini",
+  "temperature": 0.2,
+  "facts": {
+    "ma_200": 328.35,
+    "price_vs_200ma": "above",
+    "pct_from_52w_high": -16.9,
+    "week_52_high_price": 397.63,
+    "week_52_low_price": 277.15,
+    "pct_from_52w_low": 19.23,
+    "sector": "Consumer Cyclical",
+    "industry": "Home Improvement Retail",
+    "currency": "USD",
+    "price_unit": "USD ($)",
+    "short_percent_of_float": 1.41,
+    "rsi": 40.7,
+    "rsi_label": "neutral",
+    "mtfa_scores": {
+      "Daily": 5.04,
+      "Weekly": 3.28,
+      "Monthly": 3.5
+    },
+    "mtfa_alignment": "diverging",
+    "mtfa_alignment_summary": "Timeframes show mixed/diverging signals (Daily: neutral, Weekly: bearish, Monthly: bearish) relative to 5.0.",
+    "mtfa_timeframe_labels": {
+      "Daily": "neutral",
+      "Weekly": "bearish",
+      "Monthly": "bearish"
+    },
+    "next_earnings_date": "2027-02-23",
+    "analyst_target_mean": 375.66,
+    "analyst_target_upside_pct": 13.7,
+    "analyst_consensus_latest": {
+      "strongBuy": 4,
+      "buy": 18,
+      "hold": 14,
+      "sell": 0,
+      "strongSell": 0
+    },
+    "analyst_count": 36,
+    "analyst_sentiment_trend": "stable",
+    "latest_insider_transaction": {
+      "insider": "CAMPBELL ANN-MARIE",
+      "transaction_type": "",
+      "shares": "12436",
+      "date": "2026-11-25 00:00:00"
+    },
+    "timeframe": "Daily",
+    "period": "1y"
+  },
+  "enriched_facts": {
+    "ma_200": "$328.35",
+    "price_vs_200ma": "above",
+    "pct_from_52w_high": -16.9,
+    "week_52_high_price": "$397.63",
+    "week_52_low_price": "$277.15",
+    "pct_from_52w_low": 19.23,
+    "sector": "Consumer Cyclical",
+    "industry": "Home Improvement Retail",
+    "currency": "USD",
+    "price_unit": "USD ($)",
+    "rsi": 40.7,
+    "rsi_label": "neutral",
+    "mtfa_alignment": "diverging",
+    "mtfa_alignment_summary": "Timeframes show mixed/diverging signals (Daily: neutral, Weekly: bearish, Monthly: bearish) relative to 5.0.",
+    "mtfa_timeframe_labels": {
+      "Daily": "neutral",
+      "Weekly": "bearish",
+      "Monthly": "bearish"
+    },
+    "next_earnings_date": "2027-02-23",
+    "analyst_target_mean": "$375.66",
+    "analyst_consensus_latest": {
+      "strongBuy": 4,
+      "buy": 18,
+      "hold": 14,
+      "sell": 0,
+      "strongSell": 0
+    },
+    "analyst_count": 36,
+    "analyst_sentiment_trend": "stable",
+    "timeframe": "Daily",
+    "period": "1y",
+    "target_gap_read": "meaningful upside of 13.7% to the mean target",
+    "technical_read": "mixed signals across timeframes, no directional call"
+  },
+  "prompt": "You are a professional equity analyst writing neutral, fact-based notes. Stock ticker: HD (Sector: Consumer Cyclical, Industry: Home Improvement Retail).\n\nVerified facts:\n- ma_200: $328.35\n- price_vs_200ma: above\n- pct_from_52w_high: -16.9\n- week_52_high_price: $397.63\n- week_52_low_price: $277.15\n- pct_from_52w_low: 19.23\n- sector: Consumer Cyclical\n- industry: Home Improvement Retail\n- currency: USD\n- price_unit: USD ($)\n- rsi: 40.7\n- rsi_label: neutral\n- mtfa_alignment: diverging\n- mtfa_alignment_summary: Timeframes show mixed/diverging signals (Daily: neutral, Weekly: bearish, Monthly: bearish) relative to 5.0.\n- mtfa_timeframe_labels: {'Daily': 'neutral', 'Weekly': 'bearish', 'Monthly': 'bearish'}\n- next_earnings_date: 2027-02-23\n- analyst_target_mean: $375.66\n- analyst_consensus_latest: {'strongBuy': 4, 'buy': 18, 'hold': 14, 'sell': 0, 'strongSell': 0}\n- analyst_count: 36\n- analyst_sentiment_trend: stable\n- timeframe: Daily\n- period: 1y\n- target_gap_read: meaningful upside of 13.7% to the mean target\n- technical_read: mixed signals across timeframes, no directional call\n\nUsing ONLY the facts above, write between 3 and 7 concise bullet points, as many as the facts genuinely support. Do not pad. Only include an angle if its fact is present, in this order:\n1. Position relative to key levels: if both pct_from_52w_high and pct_from_52w_low (or rebound_from_depressed_low) are present, state both.\n2. Analyst sentiment and price target: describe the gap using target_gap_read, and the analyst counts if present.\n3. Dividend yield, insider transaction, earnings date, and short_percent_of_float (only if present).\n4. Trend and technicals: price versus ma_200, then the conclusion from technical_read or mtfa_alignment.\n5. Short-term price volatility change (short_term_price_volatility_change_pct) and/or daily trading volume change (daily_trading_volume_change_pct), ONLY if the exact field is present. Never confuse trading volume with price volatility.\n6. One bullet framed through consumer spending trends, inventory levels, and same-store sales, ONLY if recent_headlines is present and the bullet directly references one of those headlines. If recent_headlines is absent, say nothing about news or unrelated headlines.\n\nHard rules:\n- Do not invent any figures not listed above, and do not round or restate them differently.\n- Use each price, target and moving average exactly as written in the facts, including the stated price_unit / currency symbol already attached to it (never write \u00a3 for pence/GBX values, and never multiply or divide prices by 100).\n- Never tell the reader to buy, sell, hold, reduce, add, accumulate or avoid, and never give an overall verdict such as 'supportive', 'cautious', 'bullish' or 'bearish'.\n- Do not add a closing summary or recap bullet. End after the last fact-based bullet.\n- When target_gap_read says the price is close to the mean target, write exactly that and do not quote any gap percentage. Never describe the price as above or below the target unless target_gap_read says so.\n- When target_gap_read states a meaningful upside or downside, use that figure and direction exactly as given.\n- If analyst_sample_note is present, mention the small analyst sample.\n- Describe an insider transaction as a purchase or sale only as transaction_type states. Never infer confidence or intent from it.\n- If technical_read says the signals agree, write 'daily, weekly and monthly signals agree' and do not imply they are bullish or bearish.\n- Describe price versus ma_200 as 'trading above/below its 200-day average'.\n- If technicals are mixed or diverging, say the signals are mixed and give no directional view. Never use the term 'MTFA' and never quote individual timeframe scores.\n- If short_term_price_volatility_change_pct is present, call it 'short-term price volatility change'. Never call it volume or annual volatility, and do not infer market activity from it.\n- If daily_trading_volume_change_pct is present, call it 'daily trading volume change'. Never call it volatility.\n- State dividend yield as a figure only. Do not call it steady, reliable or supportive income.\n- If a fact is missing, silently drop that bullet. Never mention missing data.\n- Format: one bullet per line, no numbering, no markdown, plain text, under 25 words each.\n\nReturn ONLY a JSON object of the form:\n{\"claims\": [{\"type\": \"price_range|analyst_target|analyst_count|upside|sma200|rsi|dividend_yield|volatility_change|volume_change|alignment|earnings_date|news|other\", \"numbers\": [numeric_values_used], \"text\": \"single concise factual sentence\"}]}\nUse ONLY those exact claim type values. Put at most one main concept per claim where possible.",
+  "raw_response": "{\"claims\":[{\"type\":\"price_range\",\"numbers\":[397.63,277.15],\"text\":\"The stock is 16.9% below its 52-week high of $397.63 and 19.23% above its 52-week low of $277.15.\"},{\"type\":\"analyst_target\",\"numbers\":[375.66],\"text\":\"There is a meaningful upside of 13.7% to the mean analyst target of $375.66.\"},{\"type\":\"analyst_count\",\"numbers\":[36],\"text\":\"The analyst consensus includes 4 strong buys, 18 buys, and 14 holds from a total of 36 analysts.\"},{\"type\":\"sma200\",\"numbers\":[328.35],\"text\":\"The stock is trading above its 200-day average of $328.35.\"},{\"type\":\"alignment\",\"numbers\":[],\"text\":\"Technical signals are mixed across timeframes.\"},{\"type\":\"earnings_date\",\"numbers\":[],\"text\":\"The next earnings date is on February 23, 2027.\"}]}",
+  "claims": [
+    {
+      "type": "price_range",
+      "numbers": [
+        397.63,
+        277.15
+      ],
+      "text": "The stock is 16.9% below its 52-week high of $397.63 and 19.23% above its 52-week low of $277.15."
+    },
+    {
+      "type": "analyst_target",
+      "numbers": [
+        375.66
+      ],
+      "text": "There is a meaningful upside of 13.7% to the mean analyst target of $375.66."
+    },
+    {
+      "type": "analyst_count",
+      "numbers": [
+        36
+      ],
+      "text": "The analyst consensus includes 4 strong buys, 18 buys, and 14 holds from a total of 36 analysts."
+    },
+    {
+      "type": "sma200",
+      "numbers": [
+        328.35
+      ],
+      "text": "The stock is trading above its 200-day average of $328.35."
+    },
+    {
+      "type": "alignment",
+      "numbers": [],
+      "text": "Technical signals are mixed across timeframes."
+    },
+    {
+      "type": "earnings_date",
+      "numbers": [],
+      "text": "The next earnings date is on February 23, 2027."
+    }
+  ]
+}
