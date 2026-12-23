@@ -9,7 +9,61 @@ import threading
 import time
 import numpy as np
 from typing import Dict, Optional, Tuple
+import math
 import warnings
+
+
+def normalize_dividend_yield_pct(info: Optional[Dict]) -> Optional[float]:
+    """Return dividend yield in percentage points (e.g. 0.33 for 0.33%, 4.74 for 4.74%).
+
+    yfinance 1.x reports `dividendYield` in percentage points even when < 1.0
+    (e.g. AAPL 0.33, MSFT 0.89, NVDA 0.73). Earlier code multiplied any value
+    < 1.0 by 100, inflating <1% yields by 100x (e.g. 33%, 89%, 73%).
+    When available, cross-checks against `trailingAnnualDividendYield` (decimal
+    fraction) or `dividendRate / price` to handle legacy decimal inputs safely.
+    """
+    if not isinstance(info, dict):
+        return None
+    raw = info.get("dividendYield")
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    raw = float(raw)
+    if not math.isfinite(raw) or raw <= 0:
+        return None
+
+    ref_pct = None
+    trailing = info.get("trailingAnnualDividendYield")
+    if not isinstance(trailing, bool) and isinstance(trailing, (int, float)):
+        t_val = float(trailing)
+        if math.isfinite(t_val) and 0 < t_val < 1.0:
+            ref_pct = t_val * 100.0
+
+    if ref_pct is None:
+        rate = info.get("dividendRate")
+        price = (
+            info.get("currentPrice")
+            or info.get("regularMarketPrice")
+            or info.get("previousClose")
+        )
+        if (
+            not isinstance(rate, bool) and isinstance(rate, (int, float))
+            and not isinstance(price, bool) and isinstance(price, (int, float))
+            and rate > 0 and price > 0
+        ):
+            calc = (float(rate) / float(price)) * 100.0
+            if calc < 0.05 and (info.get("currency") or "") in ("GBp", "GBX"):
+                calc *= 100.0
+            if math.isfinite(calc) and 0.01 <= calc <= 50.0:
+                ref_pct = calc
+
+    if ref_pct is not None and ref_pct > 0:
+        cand_as_pct = raw
+        cand_as_frac = raw * 100.0
+        dist_pct = abs(math.log(cand_as_pct / ref_pct))
+        dist_frac = abs(math.log(cand_as_frac / ref_pct))
+        return round(cand_as_frac if dist_frac < dist_pct else cand_as_pct, 4)
+
+    return round(raw, 4)
 
 
 
@@ -556,8 +610,9 @@ def calculate_intrinsic_value_yfinance(info, ticker=None):
     elif sector == "Healthcare" and any(word in company_name for word in ["pharma", "biotech", "drug"]):
         pe *= 1.18  # Pipeline value premium
     elif sector == "Consumer Defensive":
-        dividend_yield = info.get("dividendYield", 0)
-        if dividend_yield and dividend_yield > 0.03:
+        div_yield_pct = normalize_dividend_yield_pct(info) or 0.0
+        dividend_yield = div_yield_pct / 100.0
+        if dividend_yield > 0.03:
             pe *= (1 + dividend_yield * 1.8)  # Dividend premium
 
     # Advanced blending weights - more DCF-focused with quality adjustments

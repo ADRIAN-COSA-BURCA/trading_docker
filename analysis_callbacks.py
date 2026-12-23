@@ -14,7 +14,7 @@ import json
 from ai_engine import DIVIDEND_YIELD_MIN_PCT, INSIDER_MIN_SHARES
 
 import db
-from data_fetchers import fetch_financial_data
+from data_fetchers import fetch_financial_data, normalize_dividend_yield_pct
 from correlation_analysis import (
     fetch_correlation_assets,
     calculate_correlation_matrix,
@@ -501,12 +501,9 @@ def build_technical_facts(stored_data, symbol, include_live_lookups=True):
         facts['currency'] = info.get('currency')
         facts['industry'] = info.get('industry')
 
-        raw_div_yield = info.get('dividendYield')
-        if isinstance(raw_div_yield, (int, float)):
-            # yfinance returns either decimal (0.04) or percent (4.0) depending on version/ticker
-            div_yield_pct = raw_div_yield * 100 if 0 < raw_div_yield < 1 else raw_div_yield
-            if div_yield_pct >= DIVIDEND_YIELD_MIN_PCT:
-                facts['dividend_yield'] = round(div_yield_pct, 2)
+        div_yield_pct = normalize_dividend_yield_pct(info)
+        if div_yield_pct is not None and div_yield_pct >= DIVIDEND_YIELD_MIN_PCT:
+            facts['dividend_yield'] = round(div_yield_pct, 2)
         # else: below materiality threshold, omit entirely rather than mention it
 
         # --- FIX 3: normalize short-percent-of-float units ---
