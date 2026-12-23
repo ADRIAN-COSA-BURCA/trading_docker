@@ -1,0 +1,10 @@
+AI Output Audit Summary (mode=live)
+Sample: 10 symbols x 3 timeframes = 30 outputs
+Completed outputs: 30 | Failed outputs: 0
+Run Date (UTC): 2026-12-23T00:03:01Z
+Data Source: yFinance + analysis_controller.perform_analysis / multi_timeframe_analysis
+Total claims audited: 156
+- consistent:   100 (64.1%)
+- inconsistent: 11 (7.1%)
+- unverifiable: 45 (28.8%)
+Tolerance: +/-0.01
